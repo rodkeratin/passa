@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="en" data-theme="day">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#5b21b6">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="PASSA!">
+<title>PASSA! — share files by voice.</title>
+<link rel="manifest" href="manifest.json?v=passa1">
+<link rel="apple-touch-icon" href="apple-touch-icon.png?v=passa1">
+<link rel="icon" type="image/png" href="icon-192.png?v=passa1">
+<link rel="stylesheet" href="styles.css?v=passa1">
+</head>
+<body>
+<div id="app">
+  <header id="topbar">
+    <div class="brand">
+      <span class="brand-name">PASSA!</span>
+      <span class="brand-sub">share files by voice.</span>
+    </div>
+    <div class="top-actions">
+      <div class="lang-switch" role="group" aria-label="Language">
+        <button type="button" data-lang="en">EN</button>
+        <button type="button" data-lang="es">ES</button>
+        <button type="button" data-lang="pt">PT</button>
+      </div>
+      <button type="button" id="theme-btn" class="icon-btn" aria-label="Day / night">☾</button>
+    </div>
+  </header>
+  <div id="diff-chips" aria-label="What PASSA! does">
+    <span class="chip" data-t="chip_fast"></span>
+    <span class="chip" data-t="chip_stays"></span>
+    <span class="chip" data-t="chip_voice"></span>
+  </div>
+
+  <!-- THE STAGE IS THE LINE -->
+  <main id="stage" aria-label="The Line">
+    <div id="line-wire" aria-hidden="true"></div>
+    <div id="line-rail" role="list" aria-label="Items on the line"></div>
+    <div id="line-empty">
+      <p class="beat"><span class="beat-n">1</span> <span data-t="beat_1"></span></p>
+      <p class="beat"><span class="beat-n">2</span> <span data-t="beat_2"></span></p>
+      <p class="beat"><span class="beat-n">3</span> <span data-t="beat_3"></span></p>
+    </div>
+    <p id="stage-status" class="stage-status" role="status" aria-live="polite"></p>
+    <div id="stage-pills">
+      <button type="button" class="pill" id="pill-photo">📷 <span data-t="add_photo"></span></button>
+      <button type="button" class="pill" id="pill-file">📎 <span data-t="add_file"></span></button>
+      <button type="button" class="pill" id="pill-text">✎ <span data-t="add_text"></span></button>
+    </div>
+    <div id="text-box" class="hidden">
+      <textarea id="text-in" rows="3"></textarea>
+      <div class="row-btns">
+        <button type="button" class="btn primary" id="text-hang"></button>
+        <button type="button" class="btn ghost" id="text-cancel"></button>
+      </div>
+    </div>
+    <div id="stage-actions">
+      <button type="button" class="btn ghost" id="mic-btn">🎙 <span data-t="voice"></span></button>
+      <button type="button" class="btn danger-ghost" id="clear-btn"></button>
+    </div>
+  </main>
+
+  <!-- FOLDED BARS -->
+    <section id="bars">
+    <div class="bar hero" id="bar-send">
+      <button type="button" class="bar-head" data-bar="send">➤ <span data-t="bar_send"></span> <span class="chev">▾</span></button>
+      <div class="bar-body hidden" id="body-send">
+        <div id="send-create">
+          <p class="hint" data-t="send_pick_note"></p>
+          <div id="send-pick"></div>
+          <div class="row-btns">
+            <button type="button" class="btn ghost" id="send-fresh"></button>
+            <button type="button" class="btn primary" id="send-create-btn"></button>
+          </div>
+        </div>
+        <div id="send-live" class="hidden">
+          <p class="send-code-label" data-t="send_code_label"></p>
+          <p id="send-code" class="send-code"></p>
+          <div id="send-qr"></div>
+          <p class="hint" data-t="send_code_lives"></p>
+          <div id="send-offered"></div>
+          <p id="send-status" class="stage-status"></p>
+          <div class="row-btns">
+            <button type="button" class="btn danger-ghost" id="send-stop"></button>
+          </div>
+        </div>
+        <hr class="sep">
+        <div id="recv-box">
+          <p class="hint" data-t="recv_note"></p>
+          <div class="row-btns">
+            <input type="text" id="recv-code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" class="code-in" placeholder="000000">
+            <button type="button" class="btn primary" id="recv-join"></button>
+          </div>
+          <div id="recv-offered"></div>
+          <p id="recv-status" class="stage-status"></p>
+          <div class="row-btns">
+            <button type="button" class="btn primary hidden" id="recv-go"></button>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="bar hero" id="bar-hanger">
+      <button type="button" class="bar-head" data-bar="hanger">🧷 <span data-t="bar_hanger"></span> <span class="bar-count" id="hanger-count"></span> <span class="chev">▾</span></button>
+      <div class="bar-body hidden" id="body-hanger">
+        <p class="hint" data-t="hanger_note"></p>
+        <div class="row-btns">
+          <button type="button" class="btn ghost" id="hanger-read"></button>
+          <button type="button" class="btn danger-ghost" id="hanger-clear"></button>
+        </div>
+      </div>
+    </div>
+
+    <div class="bar" id="bar-history">
+      <button type="button" class="bar-head" data-bar="history">🕘 <span data-t="bar_history"></span> <span class="chev">▾</span></button>
+      <div class="bar-body hidden" id="body-history"><div id="history-list"></div></div>
+    </div>
+    <div class="bar" id="bar-held">
+      <button type="button" class="bar-head" data-bar="held">🔒 <span data-t="bar_held"></span> <span class="bar-count" id="held-count"></span> <span class="chev">▾</span></button>
+      <div class="bar-body hidden" id="body-held">
+        <p class="hint" data-t="held_note"></p>
+        <div id="held-list"></div>
+      </div>
+    </div>
+    <div class="bar" id="bar-connect">
+      <button type="button" class="bar-head" data-bar="connect">🖥 <span data-t="bar_connect"></span> <span class="bar-count" id="lane-state"></span> <span class="chev">▾</span></button>
+      <div class="bar-body hidden" id="body-connect">
+        <p class="hint" data-t="connect_note"></p>
+        <label class="fld"><span data-t="fld_addr"></span><input type="url" id="lane-base" autocomplete="off" spellcheck="false" placeholder="http://100.x.x.x:8791"></label>
+        <label class="fld"><span data-t="fld_token"></span><input type="password" id="lane-token" autocomplete="off" spellcheck="false"></label>
+        <p class="hint" id="lane-presence"></p>
+        <div class="row-btns">
+          <button type="button" class="btn primary" id="lane-save"></button>
+          <button type="button" class="btn ghost" id="lane-forget"></button>
+        </div>
+        <h4 data-t="outbox_t"></h4>
+        <div class="row-btns">
+          <button type="button" class="btn ghost" id="outbox-refresh"></button>
+        </div>
+        <div id="outbox-list"></div>
+      </div>
+    </div>
+    <div class="bar" id="bar-how">
+      <button type="button" class="bar-head" data-bar="how">? <span data-t="bar_how"></span> <span class="chev">▾</span></button>
+      <div class="bar-body hidden" id="body-how">
+        <p data-t="how_1"></p>
+        <p data-t="how_2"></p>
+        <p data-t="how_3"></p>
+        <p data-t="how_4"></p>
+        <p data-t="how_ios"></p>
+        <div class="pro-row" aria-disabled="true">
+          <span class="pro-lock">🔒</span>
+          <span data-t="pro_row"></span>
+        </div>
+      </div>
+    </div>
+  </section>
+</div>
+
+<!-- ITEM ACTION SHEET -->
+<div id="sheet" class="sheet hidden" role="dialog" aria-modal="true">
+  <div class="sheet-card">
+    <p id="sheet-title"></p>
+    <p id="sheet-meta" class="hint"></p>
+    <button type="button" class="btn primary sheet-btn" id="sheet-share"></button>
+    <button type="button" class="btn ghost sheet-btn" id="sheet-copy"></button>
+    <button type="button" class="btn ghost sheet-btn" id="sheet-send"></button>
+    <button type="button" class="btn ghost sheet-btn" id="sheet-push"></button>
+    <button type="button" class="btn danger-ghost sheet-btn" id="sheet-remove"></button>
+    <button type="button" class="btn ghost sheet-btn" id="sheet-close"></button>
+  </div>
+</div>
+
+<!-- CLEAR CONFIRM -->
+<div id="confirm" class="sheet hidden" role="alertdialog" aria-modal="true">
+  <div class="sheet-card">
+    <p id="confirm-title"></p>
+    <p id="confirm-body" class="hint"></p>
+    <button type="button" class="btn danger" id="confirm-yes"></button>
+    <button type="button" class="btn ghost sheet-btn" id="confirm-no"></button>
+  </div>
+</div>
+
+<input type="file" id="pick-photo" accept="image/*" multiple hidden>
+<input type="file" id="pick-file" multiple hidden>
+
+<script src="peerjs.min.js"></script>
+<script src="qrcode.min.js"></script>
+<script src="app.js?v=passa1"></script>
+<input type="file" id="pick-send-fresh" multiple hidden>
+</body>
+</html>

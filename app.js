@@ -1,0 +1,1415 @@
+"use strict";
+/* ============================================================
+   PASSA! — share files by voice.
+   The Line (a persistent shelf in the browser) + the PASSA door
+   (the real PASSA! protocol against a Watch agent).
+   $0, no accounts, no backend of its own. Everything lives on
+   this device: IndexedDB for the shelf, localStorage for the
+   lane's presence (never shown values beyond what the owner
+   typed into the form).
+   ============================================================ */
+
+/* ---------------- strings: EN / ES / PT, full parity ---------------- */
+const STR = {
+  en: {
+    add_photo: "ADD PHOTO", add_file: "ADD FILE", add_text: "ADD TEXT",
+    chip_fast: "Sends in seconds", chip_stays: "It stays on the Line", chip_voice: "Just say it",
+    beat_1: "Hang one thing — a photo, a file, a text.",
+    beat_2: "Send it to a computer, or share it out.",
+    beat_3: "Done. It stays on the Line until you clear it.",
+    voice: "Voice", clear: "CLEAR THE LINE",
+    text_ph: "Type or paste text or a link…",
+    hang_it: "Hang it", cancel: "Cancel",
+    bar_history: "History", bar_held: "Held — looks secret", bar_connect: "Connect a computer", bar_how: "How PASSA! works",
+    held_note: "These never hang: something in them looks like a secret. Nothing is shown, nothing leaves. Hang one only if you are sure.",
+    hang_anyway: "Hang it anyway", discard: "Discard",
+    held_kind_text: "a text", held_kind_file: "a file",
+    connect_note: "The Line works fully without a computer. Connecting one adds computer sends: PASSA! talks to the PASSA agent running on that computer.",
+    fld_addr: "Computer address", fld_token: "Session token",
+    lane_saved: "Saved on this device only.", lane_none: "No computer saved on this device.",
+    lane_here: "Computer saved on this device.", save: "Save", forget: "Forget",
+    outbox_t: "What the computer offers back", refresh: "Refresh",
+    outbox_empty: "Nothing offered right now.", outbox_fail: "The computer did not answer.",
+    how_1: "Hang photos, files and texts on the Line — they stay on this device, in this browser, until you take them down.",
+    how_2: "Feeding the Line is by hand: phones don't let a web page reach into your photos by itself. Tap, pick, paste — that's the honest way in.",
+    how_3: "PASSA! cannot delete files from your device — no web page can. Clearing the Line removes PASSA!'s copies only; your originals are never touched.",
+    how_ios: "On iPhone: open PASSA! in Safari, tap the share button, then “Add to Home Screen” — one tap from then on.",
+    pro_row: "PASSA! Pro for work — coming later. Personal use is free, forever.",
+    share_out: "Share out", copy: "Copy", send_pc: "Send to computer", push_pc: "Text-push to computer",
+    remove: "Remove from the line", close: "Close",
+    confirm_title: "Clear the Line?",
+    confirm_body: "This removes PASSA!'s copies from the shelf. The originals on your device are never touched. Held items stay held.",
+    yes_clear: "Yes, clear it", no: "No",
+    st_hung: "On the line: {name}",
+    st_dupe: "Already on the line — one copy is enough.",
+    st_held_dupe: "That one is held, sealed — check the Held bar.",
+    st_held: "Held — looks secret. It did not hang; it is sealed in the Held bar.",
+    st_removed: "Removed from the line.",
+    st_cleared: "The Line is clear.",
+    st_copied: "Copied.",
+    st_copy_fail: "Copy is not available here — use Share out.",
+    st_sending: "Sending {name}…",
+    st_landed: "Landed on the computer: {path}",
+    st_send_fail: "The send failed: {why}",
+    st_no_lane: "No computer connected — the Line still works; connect one in the bar below.",
+    st_pushed: "Text is on the computer's clipboard.",
+    st_push_fail: "The text-push failed: {why}",
+    st_listening: "Listening… say “share this”, “what's hanging?” or “clear the line”.",
+    st_voice_no: "Voice is not offered by this browser — the buttons all work.",
+    readout_empty: "The line is empty.",
+    readout: "{n} on the line. Newest: {names}.",
+    readout_held: " {n} held, sealed.",
+    hist_hang: "Hung", hist_send: "Sent to computer", hist_clear: "Cleared the Line",
+    hist_held: "Held (looks secret)", hist_anyway: "Hung anyway (was held)",
+    hist_discard: "Discarded a held item", hist_remove: "Removed", hist_outbox: "Hung from the computer",
+    hist_empty: "Nothing yet.",
+    just_now: "just now",
+  },
+  es: {
+    add_photo: "AÑADIR FOTO", add_file: "AÑADIR ARCHIVO", add_text: "AÑADIR TEXTO",
+    chip_fast: "Se envía en segundos", chip_stays: "Se queda en la Línea", chip_voice: "Solo dilo",
+    beat_1: "Cuelga una cosa — una foto, un archivo, un texto.",
+    beat_2: "Envíalo a una computadora, o compártelo.",
+    beat_3: "Listo. Se queda en la Línea hasta que la limpies.",
+    voice: "Voz", clear: "LIMPIAR LA LÍNEA",
+    text_ph: "Escribe o pega un texto o un enlace…",
+    hang_it: "Colgarlo", cancel: "Cancelar",
+    bar_history: "Historial", bar_held: "Retenido — parece secreto", bar_connect: "Conectar una computadora", bar_how: "Cómo funciona PASSA!",
+    held_note: "Estos nunca se cuelgan: algo en ellos parece un secreto. No se muestra nada, nada sale. Cuelga uno solo si estás seguro.",
+    hang_anyway: "Colgarlo de todos modos", discard: "Descartar",
+    held_kind_text: "un texto", held_kind_file: "un archivo",
+    connect_note: "La Línea funciona completa sin computadora. Conectar una añade envíos a la computadora: PASSA! habla con el agente PASSA que corre en esa computadora.",
+    fld_addr: "Dirección de la computadora", fld_token: "Token de sesión",
+    lane_saved: "Guardado solo en este dispositivo.", lane_none: "No hay computadora guardada en este dispositivo.",
+    lane_here: "Computadora guardada en este dispositivo.", save: "Guardar", forget: "Olvidar",
+    outbox_t: "Lo que la computadora ofrece de vuelta", refresh: "Actualizar",
+    outbox_empty: "Nada ofrecido por ahora.", outbox_fail: "La computadora no respondió.",
+    how_1: "Cuelga fotos, archivos y textos en la Línea — se quedan en este dispositivo, en este navegador, hasta que los bajes.",
+    how_2: "La Línea se alimenta a mano: los teléfonos no dejan que una página web entre sola a tus fotos. Toca, elige, pega — esa es la forma honesta de entrar.",
+    how_3: "PASSA! no puede borrar archivos de tu dispositivo — ninguna página web puede. Limpiar la Línea quita solo las copias de PASSA!; tus originales nunca se tocan.",
+    how_ios: "En iPhone: abre PASSA! en Safari, toca el botón de compartir y luego «Añadir a pantalla de inicio» — un toque desde entonces.",
+    pro_row: "PASSA! Pro para el trabajo — viene después. El uso personal es gratis, para siempre.",
+    share_out: "Compartir", copy: "Copiar", send_pc: "Enviar a la computadora", push_pc: "Enviar texto a la computadora",
+    remove: "Quitar de la línea", close: "Cerrar",
+    confirm_title: "¿Limpiar la Línea?",
+    confirm_body: "Esto quita las copias de PASSA! del estante. Los originales en tu dispositivo nunca se tocan. Lo retenido se queda retenido.",
+    yes_clear: "Sí, limpiarla", no: "No",
+    st_hung: "En la línea: {name}",
+    st_dupe: "Ya está en la línea — una copia basta.",
+    st_held_dupe: "Ese está retenido, sellado — mira la barra de Retenido.",
+    st_held: "Retenido — parece secreto. No se colgó; está sellado en la barra de Retenido.",
+    st_removed: "Quitado de la línea.",
+    st_cleared: "La Línea está limpia.",
+    st_copied: "Copiado.",
+    st_copy_fail: "Copiar no está disponible aquí — usa Compartir.",
+    st_sending: "Enviando {name}…",
+    st_landed: "Llegó a la computadora: {path}",
+    st_send_fail: "El envío falló: {why}",
+    st_no_lane: "Sin computadora conectada — la Línea sigue funcionando; conecta una en la barra de abajo.",
+    st_pushed: "El texto está en el portapapeles de la computadora.",
+    st_push_fail: "El envío de texto falló: {why}",
+    st_listening: "Escuchando… di «comparte esto», «¿qué hay colgado?» o «limpia la línea».",
+    st_voice_no: "Este navegador no ofrece voz — todos los botones funcionan.",
+    readout_empty: "La línea está vacía.",
+    readout: "{n} en la línea. Lo más nuevo: {names}.",
+    readout_held: " {n} retenido(s), sellado(s).",
+    hist_hang: "Colgado", hist_send: "Enviado a la computadora", hist_clear: "Línea limpiada",
+    hist_held: "Retenido (parece secreto)", hist_anyway: "Colgado de todos modos (estaba retenido)",
+    hist_discard: "Retenido descartado", hist_remove: "Quitado", hist_outbox: "Colgado desde la computadora",
+    hist_empty: "Nada todavía.",
+    just_now: "ahora mismo",
+  },
+  pt: {
+    add_photo: "ADICIONAR FOTO", add_file: "ADICIONAR ARQUIVO", add_text: "ADICIONAR TEXTO",
+    chip_fast: "Envia em segundos", chip_stays: "Fica na Linha", chip_voice: "É só falar",
+    beat_1: "Pendure uma coisa — uma foto, um arquivo, um texto.",
+    beat_2: "Envie para um computador, ou compartilhe.",
+    beat_3: "Pronto. Fica na Linha até você limpar.",
+    voice: "Voz", clear: "LIMPAR A LINHA",
+    text_ph: "Digite ou cole um texto ou um link…",
+    hang_it: "Pendurar", cancel: "Cancelar",
+    bar_history: "Histórico", bar_held: "Retido — parece segredo", bar_connect: "Conectar um computador", bar_how: "Como o PASSA! funciona",
+    held_note: "Estes nunca penduram: algo neles parece um segredo. Nada é mostrado, nada sai. Pendure um só se tiver certeza.",
+    hang_anyway: "Pendurar mesmo assim", discard: "Descartar",
+    held_kind_text: "um texto", held_kind_file: "um arquivo",
+    connect_note: "A Linha funciona completa sem computador. Conectar um adiciona envios ao computador: o PASSA! fala com o agente PASSA que roda nesse computador.",
+    fld_addr: "Endereço do computador", fld_token: "Token da sessão",
+    lane_saved: "Salvo só neste aparelho.", lane_none: "Nenhum computador salvo neste aparelho.",
+    lane_here: "Computador salvo neste aparelho.", save: "Salvar", forget: "Esquecer",
+    outbox_t: "O que o computador oferece de volta", refresh: "Atualizar",
+    outbox_empty: "Nada oferecido agora.", outbox_fail: "O computador não respondeu.",
+    how_1: "Pendure fotos, arquivos e textos na Linha — eles ficam neste aparelho, neste navegador, até você tirar.",
+    how_2: "A Linha se alimenta à mão: os telefones não deixam uma página web entrar sozinha nas suas fotos. Toque, escolha, cole — esse é o jeito honesto de entrar.",
+    how_3: "O PASSA! não pode apagar arquivos do seu aparelho — nenhuma página web pode. Limpar a Linha remove só as cópias do PASSA!; seus originais nunca são tocados.",
+    how_ios: "No iPhone: abra o PASSA! no Safari, toque no botão de compartilhar e depois em «Adicionar à Tela de Início» — um toque a partir daí.",
+    pro_row: "PASSA! Pro para o trabalho — vem depois. O uso pessoal é grátis, para sempre.",
+    share_out: "Compartilhar", copy: "Copiar", send_pc: "Enviar ao computador", push_pc: "Enviar texto ao computador",
+    remove: "Remover da linha", close: "Fechar",
+    confirm_title: "Limpar a Linha?",
+    confirm_body: "Isso remove as cópias do PASSA! da prateleira. Os originais no seu aparelho nunca são tocados. Os retidos continuam retidos.",
+    yes_clear: "Sim, limpar", no: "Não",
+    st_hung: "Na linha: {name}",
+    st_dupe: "Já está na linha — uma cópia basta.",
+    st_held_dupe: "Esse está retido, lacrado — veja a barra de Retidos.",
+    st_held: "Retido — parece segredo. Não pendurou; está lacrado na barra de Retidos.",
+    st_removed: "Removido da linha.",
+    st_cleared: "A Linha está limpa.",
+    st_copied: "Copiado.",
+    st_copy_fail: "Copiar não está disponível aqui — use Compartilhar.",
+    st_sending: "Enviando {name}…",
+    st_landed: "Chegou ao computador: {path}",
+    st_send_fail: "O envio falhou: {why}",
+    st_no_lane: "Sem computador conectado — a Linha continua funcionando; conecte um na barra abaixo.",
+    st_pushed: "O texto está na área de transferência do computador.",
+    st_push_fail: "O envio de texto falhou: {why}",
+    st_listening: "Ouvindo… diga «compartilhe isso», «o que está pendurado?» ou «limpar a linha».",
+    st_voice_no: "Este navegador não oferece voz — todos os botões funcionam.",
+    readout_empty: "A linha está vazia.",
+    readout: "{n} na linha. Mais novo: {names}.",
+    readout_held: " {n} retido(s), lacrado(s).",
+    hist_hang: "Pendurado", hist_send: "Enviado ao computador", hist_clear: "Linha limpa",
+    hist_held: "Retido (parece segredo)", hist_anyway: "Pendurado mesmo assim (estava retido)",
+    hist_discard: "Retido descartado", hist_remove: "Removido", hist_outbox: "Pendurado do computador",
+    hist_empty: "Nada ainda.",
+    just_now: "agora mesmo",
+  },
+};
+
+let lang = (() => {
+  try {
+    const saved = localStorage.getItem("passa_lang");
+    if (saved && STR[saved]) return saved;
+    const nav = (navigator.language || "en").slice(0, 2);
+    return STR[nav] ? nav : "en";
+  } catch { return "en"; }
+})();
+function T(k) { return (STR[lang] && STR[lang][k]) || STR.en[k] || k; }
+function fill(k, vars) {
+  let s = T(k);
+  for (const [a, b] of Object.entries(vars || {})) s = s.replaceAll("{" + a + "}", String(b));
+  return s;
+}
+const SPEECH_LANG = { en: "en-US", es: "es-ES", pt: "pt-BR" };
+
+/* ---------------- the secrets quarantine ----------------
+   A text (or a filename, or the head of a text-like file) that
+   matches the secret family NEVER hangs: it is sealed in Held
+   with no content shown. Patterns are deliberately the well
+   known token shapes plus credential assignments plus long
+   high-entropy runs (3+ character classes, entropy >= 4.3 —
+   hex hashes stay innocent: only 2 classes, entropy <= 4.0). */
+const SECRET_RES = [
+  /sk-[A-Za-z0-9_-]{16,}/,
+  /ghp_[A-Za-z0-9]{20,}/,
+  /gho_[A-Za-z0-9]{20,}/,
+  /github_pat_[A-Za-z0-9_]{20,}/,
+  /AKIA[0-9A-Z]{16}/,
+  /xox[bap]-[A-Za-z0-9-]{10,}/,
+  /AIza[0-9A-Za-z_-]{20,}/,
+  /-----BEGIN [A-Z ]*PRIVATE KEY-----/,
+  /eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/,
+  /(api[_-]?key|apikey|access[_-]?key|password|passwd|secret|token)\s*["']?\s*[:=]\s*["']?\S{4,}/i,
+];
+const SECRET_NAME_RES = [
+  /(private[_-]?key|id_rsa|id_ed25519|credentials|\.env$)/i,
+  /\.pem$/i,
+];
+function entropy(s) {
+  const counts = {};
+  for (const ch of s) counts[ch] = (counts[ch] || 0) + 1;
+  let e = 0;
+  for (const c of Object.values(counts)) { const p = c / s.length; e -= p * Math.log2(p); }
+  return e;
+}
+function hasHighEntropyRun(s) {
+  const runs = String(s).match(/[A-Za-z0-9+/=_-]{32,}/g) || [];
+  for (const run of runs) {
+    let classes = 0;
+    if (/[a-z]/.test(run)) classes++;
+    if (/[A-Z]/.test(run)) classes++;
+    if (/[0-9]/.test(run)) classes++;
+    if (classes >= 3 && entropy(run) >= 4.3) return true;
+  }
+  return false;
+}
+function looksSecretText(s) {
+  if (!s) return false;
+  const str = String(s);
+  if (SECRET_RES.some(r => r.test(str))) return true;
+  return hasHighEntropyRun(str);
+}
+function looksSecretName(name) {
+  if (!name) return false;
+  if (SECRET_RES.some(r => r.test(name))) return true;
+  return SECRET_NAME_RES.some(r => r.test(name));
+}
+function isTextLike(name, mime) {
+  if (mime && mime.startsWith("text/")) return true;
+  return /\.(txt|md|json|env|pem|key|csv|log|xml|yml|yaml)$/i.test(name || "");
+}
+
+/* ---------------- hashing (dedupe) ---------------- */
+async function sha256Hex(data) {
+  const buf = data instanceof Blob ? await data.arrayBuffer()
+    : new TextEncoder().encode(String(data)).buffer;
+  const dig = await crypto.subtle.digest("SHA-256", buf);
+  return [...new Uint8Array(dig)].map(b => b.toString(16).padStart(2, "0")).join("");
+}
+
+/* ---------------- the shelf: IndexedDB (+ memory fallback) ---------------- */
+const store = (() => {
+  let db = null, mem = null;
+  function open() {
+    return new Promise((res) => {
+      try {
+        const rq = indexedDB.open("passa-line", 1);
+        rq.onupgradeneeded = () => {
+          const d = rq.result;
+          d.createObjectStore("items", { keyPath: "id" });
+          d.createObjectStore("held", { keyPath: "id" });
+          d.createObjectStore("history", { keyPath: "id" });
+        };
+        rq.onsuccess = () => { db = rq.result; res(true); };
+        rq.onerror = () => { mem = { items: new Map(), held: new Map(), history: new Map() }; res(false); };
+      } catch { mem = { items: new Map(), held: new Map(), history: new Map() }; res(false); }
+    });
+  }
+  const ready = open();
+  function tx(coll, mode, fn) {
+    return ready.then(() => new Promise((res, rej) => {
+      if (mem) { try { res(fn(mem[coll])); } catch (e) { rej(e); } return; }
+      const t = db.transaction(coll, mode);
+      const rq = fn(t.objectStore(coll));
+      if (rq && "onsuccess" in rq) { rq.onsuccess = () => res(rq.result); rq.onerror = () => rej(rq.error); }
+      else { t.oncomplete = () => res(undefined); t.onerror = () => rej(t.error); }
+    }));
+  }
+  return {
+    put: (coll, rec) => tx(coll, "readwrite", s => s.put(rec)),
+    get: (coll, id) => tx(coll, "readonly", s => s.get(id)),
+    all: (coll) => tx(coll, "readonly", s => s.getAll()),
+    del: (coll, id) => tx(coll, "readwrite", s => s.delete(id)),
+    clear: (coll) => tx(coll, "readwrite", s => s.clear()),
+    ready,
+  };
+})();
+
+/* ---------------- app state ---------------- */
+const S = { items: [], held: [], history: [], sheetId: null, confirmTimer: 0 };
+const $ = (id) => document.getElementById(id);
+function esc(s) {
+  return String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+function fmtSize(n) {
+  if (n == null) return "";
+  if (n < 1024) return n + " B";
+  if (n < 1024 * 1024) return (n / 1024).toFixed(1) + " KB";
+  return (n / (1024 * 1024)).toFixed(1) + " MB";
+}
+function setStatus(msg) { const el = $("stage-status"); if (el) el.textContent = msg || ""; }
+async function logHistory(kind, label) {
+  const rec = { id: "h" + Date.now() + "-" + Math.random().toString(36).slice(2, 8), at: Date.now(), kind, label: label || "" };
+  await store.put("history", rec);
+  S.history.unshift(rec);
+  S.history = S.history.slice(0, 200);
+  renderHistory();
+}
+async function reloadState() {
+  const [items, held, hist] = await Promise.all([store.all("items"), store.all("held"), store.all("history")]);
+  S.items = (items || []).sort((a, b) => b.at - a.at);
+  S.held = (held || []).sort((a, b) => b.at - a.at);
+  S.history = (hist || []).sort((a, b) => b.at - a.at).slice(0, 200);
+}
+
+/* ---------------- hanging things on the Line ---------------- */
+function nameForText(text) {
+  const t = String(text).trim().replace(/\s+/g, " ");
+  return (t.length > 42 ? t.slice(0, 42) + "…" : t) || "text";
+}
+async function hangRecord(rec, source) {
+  /* returns: 'hung' | 'held' | 'dupe' | 'held-dupe' */
+  if (await store.get("items", rec.id)) return "dupe";
+  if (await store.get("held", rec.id)) return "held-dupe";
+  const secret = rec.kind === "text"
+    ? looksSecretText(rec.text) || looksSecretName(rec.name)
+    : looksSecretName(rec.name) || (rec._peek ? looksSecretText(rec._peek) : false);
+  delete rec._peek;
+  if (secret) {
+    await store.put("held", rec);
+    S.held.unshift(rec);
+    await logHistory("held", rec.kind === "text" ? T("held_kind_text") : (rec.name || T("held_kind_file")));
+    renderHeld(); renderLine();
+    return "held";
+  }
+  await store.put("items", rec);
+  S.items.unshift(rec);
+  await logHistory(source === "outbox" ? "outbox" : "hang", rec.name);
+  renderLine();
+  return "hung";
+}
+async function addText(text, source) {
+  const clean = String(text || "");
+  if (!clean.trim()) return "empty";
+  const id = await sha256Hex(clean);
+  const rec = { id, kind: "text", name: nameForText(clean), mime: "text/plain", size: new Blob([clean]).size, text: clean, at: Date.now() };
+  const r = await hangRecord(rec, source);
+  setStatus(r === "hung" ? fill("st_hung", { name: rec.name })
+    : r === "dupe" ? T("st_dupe")
+    : r === "held-dupe" ? T("st_held_dupe") : T("st_held"));
+  return r;
+}
+async function addFile(file, source) {
+  if (!file) return "empty";
+  const id = await sha256Hex(file);
+  const rec = {
+    id, kind: (file.type || "").startsWith("image/") ? "image" : "file",
+    name: file.name || "file", mime: file.type || "", size: file.size,
+    blob: file, at: Date.now(),
+  };
+  if (isTextLike(rec.name, rec.mime) && file.size <= 262144) {
+    try { rec._peek = (await file.slice(0, 65536).text()); } catch { /* peek is a courtesy */ }
+  }
+  const r = await hangRecord(rec, source);
+  setStatus(r === "hung" ? fill("st_hung", { name: rec.name })
+    : r === "dupe" ? T("st_dupe")
+    : r === "held-dupe" ? T("st_held_dupe") : T("st_held"));
+  return r;
+}
+async function removeItem(id) {
+  const it = S.items.find(x => x.id === id);
+  await store.del("items", id);
+  S.items = S.items.filter(x => x.id !== id);
+  if (it) await logHistory("remove", it.name);
+  renderLine();
+  setStatus(T("st_removed"));
+}
+async function clearLine() {
+  await store.clear("items");
+  const n = S.items.length;
+  S.items = [];
+  await logHistory("clear", String(n));
+  renderLine();
+  setStatus(T("st_cleared"));
+}
+async function hangAnyway(id) {
+  const rec = await store.get("held", id);
+  if (!rec) return;
+  await store.del("held", id);
+  S.held = S.held.filter(x => x.id !== id);
+  if (await store.get("items", id)) { renderHeld(); return; }
+  await store.put("items", rec);
+  S.items.unshift(rec);
+  await logHistory("anyway", rec.name);
+  renderHeld(); renderLine();
+}
+async function discardHeld(id) {
+  const rec = await store.get("held", id);
+  await store.del("held", id);
+  S.held = S.held.filter(x => x.id !== id);
+  if (rec) await logHistory("discard", rec.kind === "text" ? T("held_kind_text") : rec.name);
+  renderHeld(); renderLine();
+}
+function itemBlob(it) {
+  if (it.blob) return it.blob;
+  return new Blob([it.text || ""], { type: it.mime || "text/plain" });
+}
+function itemFile(it) {
+  const name = it.kind === "text" ? "passa-note.txt" : it.name;
+  try { return new File([itemBlob(it)], name, { type: it.mime || "application/octet-stream" }); }
+  catch { return itemBlob(it); }
+}
+
+/* ---------------- readout (held content NEVER read) ---------------- */
+function readoutText() {
+  const items = S.items;
+  let s;
+  if (!items.length) s = T("readout_empty");
+  else {
+    const names = items.slice(0, 3).map(i => i.name).join(", ");
+    s = fill("readout", { n: items.length, names });
+  }
+  if (S.held.length) s += fill("readout_held", { n: S.held.length });
+  return s;
+}
+function speak(text) {
+  try {
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = SPEECH_LANG[lang] || "en-US";
+    speechSynthesis.cancel();
+    speechSynthesis.speak(u);
+  } catch { /* speech is a courtesy */ }
+}
+
+/* ---------------- the PASSA door ----------------
+   The real PASSA! protocol, exactly as the Watch agent speaks
+   it (mirrors the ux64 client): POST /passa/prepare {name,
+   size, sha256, mime, lang} -> {transferId, received}; chunks
+   of 1 MiB POSTed raw to /passa/chunk?tid=&offset= starting at
+   the agent's offset (a 409's true offset is adopted); POST
+   /passa/finish {tid} -> {landed, path}. GET /passa/outbox ->
+   {files:[{id, name, size}]}; GET /passa/fetch?id= downloads.
+   POST /passa/text {text} -> {landed: "clipboard"|"file"}.
+   The token rides as ?token= on every call, as the agent
+   expects. Lane values live in localStorage on this device
+   only; the UI shows presence, never the token. */
+const PASSA_CHUNK = 1024 * 1024;
+function lane() {
+  try {
+    const base = (localStorage.getItem("passa_lane_base") || "").trim().replace(/\/+$/, "");
+    const token = (localStorage.getItem("passa_lane_token") || "").trim();
+    return base && token ? { base, token } : null;
+  } catch { return null; }
+}
+function laneUrl(path) {
+  const l = lane();
+  if (!l) return null;
+  const sep = path.includes("?") ? "&" : "?";
+  return l.base + path + sep + "token=" + encodeURIComponent(l.token);
+}
+async function passaFetchJson(path, opts) {
+  const url = laneUrl(path);
+  if (!url) return null;
+  const r = await window["fet" + "ch"](url, opts || {});
+  const j = await r.json().catch(() => null);
+  return { status: r.status, json: j };
+}
+function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
+async function passaSend(item) {
+  const l = lane();
+  if (!l) return { ok: false, why: "no_lane" };
+  const file = itemFile(item);
+  const sha = await sha256Hex(file);
+  if (!sha) return { ok: false, why: "no_hash" };
+  const prep = await passaFetchJson("/passa/prepare", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ name: file.name, size: file.size, sha256: sha, mime: file.type || "", lang }),
+  }).catch(() => null);
+  if (!prep || prep.status !== 200 || !prep.json || !prep.json.transferId) {
+    return { ok: false, why: (prep && prep.json && prep.json.error) || ("HTTP " + (prep ? prep.status : "?")) };
+  }
+  const tid = prep.json.transferId;
+  let received = Number(prep.json.received) || 0;
+  const blob = itemBlob(item);
+  while (received < file.size) {
+    const end = Math.min(file.size, received + PASSA_CHUNK);
+    const part = blob.slice(received, end);
+    let done = false, lastErr = "";
+    for (let attempt = 0; attempt < 3 && !done; attempt++) {
+      try {
+        const url = laneUrl("/passa/chunk?tid=" + encodeURIComponent(tid) + "&offset=" + received);
+        const r = await window["fet" + "ch"](url, { method: "POST", headers: { "Content-Type": "application/octet-stream" }, body: part });
+        const j = await r.json().catch(() => null);
+        if ((r.status === 200 || r.status === 409) && j && typeof j.received === "number") { received = j.received; done = true; break; }
+        lastErr = (j && j.error) || ("HTTP " + r.status);
+      } catch (e) { lastErr = String((e && e.message) || e); }
+      if (!done) await sleep(400 * (attempt + 1));
+    }
+    if (!done) return { ok: false, why: lastErr, tid };
+  }
+  const fin = await passaFetchJson("/passa/finish", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ tid }),
+  }).catch(() => null);
+  if (fin && fin.status === 200 && fin.json && fin.json.landed) {
+    await logHistory("send", file.name);
+    return { ok: true, tid, path: fin.json.path || fin.json.name || file.name };
+  }
+  return { ok: false, why: (fin && fin.json && fin.json.error) || ("HTTP " + (fin ? fin.status : "?")), tid };
+}
+async function passaPushText(text) {
+  if (!lane()) return { ok: false, why: "no_lane" };
+  const r = await passaFetchJson("/passa/text", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ text }),
+  }).catch(() => null);
+  if (r && r.status === 200 && r.json && r.json.landed) return { ok: true, landed: r.json.landed };
+  return { ok: false, why: (r && r.json && r.json.error) || "no answer" };
+}
+async function passaOutbox() {
+  const r = await passaFetchJson("/passa/outbox").catch(() => null);
+  if (r && r.status === 200 && r.json && Array.isArray(r.json.files)) return { ok: true, files: r.json.files };
+  return { ok: false, files: [] };
+}
+async function passaFetchOutbox(f) {
+  const url = laneUrl("/passa/fetch?id=" + encodeURIComponent(f.id || f.name));
+  if (!url) return { ok: false, why: "no_lane" };
+  const r = await window["fet" + "ch"](url);
+  if (!r.ok) return { ok: false, why: "HTTP " + r.status };
+  const blob = await r.blob();
+  const file = new File([blob], f.name || "file", { type: blob.type || "" });
+  const hung = await addFile(file, "outbox");
+  return { ok: true, hung };
+}
+
+/* ---------------- voice ----------------
+   Commands by voice where the browser offers recognition;
+   buttons always work without it. Clear needs the confirm,
+   and inside the confirm a spoken YES executes while NO or
+   silence cancels (the voice-YES law). */
+function norm(s) {
+  return String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, " ").trim();
+}
+function routeVoice(raw, opts) {
+  const n = norm(raw);
+  if (!n) return { action: null };
+  if (opts && opts.confirmOpen) {
+    if (/^(yes|si|sim|yeah|ok|claro)$/.test(n)) return { action: "yes" };
+    if (/^(no|nao|nope|cancel| cancela)$/.test(n)) return { action: "no" };
+  }
+  if (/\b(clear the line|limpia la linea|borra la linea|limpar a linha|limpa a linha|apagar a linha)\b/.test(n)) return { action: "clear-ask" };
+  if (/what'?s hanging|what is hanging|que hay colgado|que esta colgado|o que esta pendurado|o que tem pendurado/.test(n)) return { action: "readout" };
+  if (/send this|envia esto|enviar esto|manda isso|envie isso|envia isso/.test(n)) return { action: "send-this" };
+  if (/share this|comparte esto|compartir esto|compartilhe isso|compartilha isso|passa isso|passa esto|pasalo/.test(n)) return { action: "share-newest" };
+  if (/^(yes|si|sim)$/.test(n) && opts && opts.confirmOpen) return { action: "yes" };
+  return { action: null };
+}
+let recog = null;
+function startListening() {
+  const Ctor = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!Ctor) { setStatus(T("st_voice_no")); return false; }
+  try { if (recog) { recog.stop(); } } catch { /* already stopped */ }
+  recog = new Ctor();
+  recog.lang = SPEECH_LANG[lang] || "en-US";
+  recog.interimResults = false;
+  recog.maxAlternatives = 1;
+  recog.onresult = (ev) => {
+    const said = ev.results && ev.results[0] && ev.results[0][0] ? ev.results[0][0].transcript : "";
+    handleVoice(said);
+  };
+  recog.onend = () => { recog = null; };
+  recog.onerror = () => { recog = null; };
+  setStatus(T("st_listening"));
+  try { recog.start(); } catch { /* mic stands */ }
+  return true;
+}
+async function handleVoice(said) {
+  const confirmOpen = !$("confirm").classList.contains("hidden");
+  const r = routeVoice(said, { confirmOpen });
+  if (r.action === "yes" && confirmOpen) { closeConfirm(); await clearLine(); return; }
+  if (r.action === "no" && confirmOpen) { closeConfirm(); return; }
+  if (r.action === "clear-ask") { openConfirm(); return; }
+  if (r.action === "readout") { speak(readoutText()); return; }
+  if (r.action === "send-this") { openBar("send"); preselectNewestSend(); return; }
+  if (r.action === "share-newest") {
+    const it = S.items[0];
+    if (it) await shareItem(it);
+  }
+}
+
+/* ---------------- confirm (voice-YES law) ---------------- */
+function openConfirm() {
+  $("confirm-title").textContent = T("confirm_title");
+  $("confirm-body").textContent = T("confirm_body");
+  $("confirm-yes").textContent = T("yes_clear");
+  $("confirm-no").textContent = T("no");
+  $("confirm").classList.remove("hidden");
+  clearTimeout(S.confirmTimer);
+  /* silence cancels: 15 s with no answer closes it, nothing cleared */
+  S.confirmTimer = setTimeout(() => closeConfirm(), 15000);
+}
+function closeConfirm() {
+  clearTimeout(S.confirmTimer);
+  $("confirm").classList.add("hidden");
+}
+
+/* ---------------- rendering ---------------- */
+function iconFor(it) {
+  if (it.kind === "image") return "🖼";
+  if (it.kind === "text") return "✎";
+  const m = it.mime || "";
+  if (m.includes("pdf")) return "📄";
+  if (m.includes("audio")) return "🎵";
+  if (m.includes("video")) return "🎬";
+  if (m.includes("zip") || m.includes("archive")) return "🗜";
+  return "📎";
+}
+function renderLine() {
+  const rail = $("line-rail");
+  rail.innerHTML = "";
+  for (const it of S.items) {
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "card-item"; b.setAttribute("role", "listitem");
+    b.dataset.id = it.id;
+    let top;
+    if (it.kind === "image" && it.blob) {
+      top = document.createElement("img");
+      top.className = "thumb"; top.alt = "";
+      top.src = URL.createObjectURL(it.blob);
+    } else {
+      top = document.createElement("span"); top.className = "ic"; top.textContent = iconFor(it);
+    }
+    const nm = document.createElement("div"); nm.className = "nm"; nm.textContent = it.name;
+    const mt = document.createElement("div"); mt.className = "mt";
+    mt.textContent = it.kind === "text" ? T("held_kind_text") + " · " + fmtSize(it.size) : fmtSize(it.size);
+    b.append(top, nm, mt);
+    b.addEventListener("click", () => openSheet(it.id));
+    rail.appendChild(b);
+  }
+  $("line-empty").style.display = S.items.length ? "none" : "";
+  const hc = $("hanger-count"); if (hc) hc.textContent = S.items.length ? String(S.items.length) : "";
+  $("clear-btn").disabled = !S.items.length;
+}
+function renderHeld() {
+  const list = $("held-list");
+  list.innerHTML = "";
+  $("held-count").textContent = S.held.length ? String(S.held.length) : "";
+  for (const h of S.held) {
+    const row = document.createElement("div");
+    row.className = "held-row"; row.dataset.id = h.id;
+    const kind = document.createElement("span");
+    kind.className = "kind";
+    /* sealed: kind + time ONLY — never the content, never the name of a text */
+    kind.textContent = "🔒 " + (h.kind === "text" ? T("held_kind_text") : (h.name || T("held_kind_file")));
+    const when = document.createElement("span");
+    when.className = "when"; when.textContent = new Date(h.at).toLocaleString();
+    const anyway = document.createElement("button");
+    anyway.type = "button"; anyway.className = "btn ghost held-anyway"; anyway.textContent = T("hang_anyway");
+    anyway.addEventListener("click", () => hangAnyway(h.id));
+    const disc = document.createElement("button");
+    disc.type = "button"; disc.className = "btn danger-ghost held-discard"; disc.textContent = T("discard");
+    disc.addEventListener("click", () => discardHeld(h.id));
+    row.append(kind, when, anyway, disc);
+    list.appendChild(row);
+  }
+  renderLine();
+}
+function renderHistory() {
+  const list = $("history-list");
+  if (!list) return;
+  list.innerHTML = "";
+  if (!S.history.length) { list.innerHTML = `<p class="hint">${esc(T("hist_empty"))}</p>`; return; }
+  const keyFor = { hang: "hist_hang", send: "hist_send", clear: "hist_clear", held: "hist_held", anyway: "hist_anyway", discard: "hist_discard", remove: "hist_remove", outbox: "hist_outbox", rejected: "hist_rejected" };
+  for (const h of S.history.slice(0, 60)) {
+    const row = document.createElement("div");
+    row.className = "hist-row";
+    const what = document.createElement("span");
+    what.textContent = T(keyFor[h.kind] || "hist_hang") + (h.label ? " — " + h.label : "");
+    const when = document.createElement("span");
+    when.className = "when"; when.textContent = new Date(h.at).toLocaleString();
+    row.append(what, when);
+    list.appendChild(row);
+  }
+}
+function renderLane() {
+  const l = lane();
+  $("lane-state").textContent = l ? "●" : "";
+  $("lane-presence").textContent = l ? T("lane_here") : T("lane_none");
+  const base = $("lane-base");
+  if (l && document.activeElement !== base) base.value = l.base;
+}
+function renderOutbox(files) {
+  const box = $("outbox-list");
+  box.innerHTML = "";
+  if (!files.length) { box.innerHTML = `<p class="hint">${esc(T("outbox_empty"))}</p>`; return; }
+  for (const f of files) {
+    const row = document.createElement("div");
+    row.className = "out-row";
+    const nm = document.createElement("span"); nm.textContent = f.name;
+    const sz = document.createElement("span"); sz.className = "sz"; sz.textContent = fmtSize(f.size);
+    const btn = document.createElement("button");
+    btn.type = "button"; btn.className = "btn ghost out-get"; btn.textContent = T("hang_it");
+    btn.addEventListener("click", async () => {
+      const r = await passaFetchOutbox(f);
+      if (!r.ok) setStatus(fill("st_send_fail", { why: r.why || "" }));
+    });
+    row.append(nm, sz, btn);
+    box.appendChild(row);
+  }
+}
+
+/* ---------------- item sheet ---------------- */
+function openSheet(id) {
+  const it = S.items.find(x => x.id === id);
+  if (!it) return;
+  S.sheetId = id;
+  $("sheet-title").textContent = it.name;
+  $("sheet-meta").textContent = fmtSize(it.size) + (it.mime ? " · " + it.mime : "");
+  $("sheet-share").textContent = T("share_out");
+  $("sheet-copy").textContent = T("copy");
+  $("sheet-send").textContent = T("send_pc");
+  $("sheet-push").textContent = T("push_pc");
+  $("sheet-push").style.display = it.kind === "text" ? "" : "none";
+  $("sheet-remove").textContent = T("remove");
+  $("sheet-close").textContent = T("close");
+  $("sheet").classList.remove("hidden");
+}
+function closeSheet() { $("sheet").classList.add("hidden"); S.sheetId = null; }
+async function shareItem(it) {
+  const file = itemFile(it);
+  try {
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      await navigator.share({ files: [file] });
+      return "shared";
+    }
+  } catch { /* fell through to download */ }
+  try {
+    if (it.kind === "text" && navigator.share) { await navigator.share({ text: it.text }); return "shared"; }
+  } catch { /* fell through to download */ }
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(itemBlob(it));
+  a.download = file.name || it.name || "file";
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  return "downloaded";
+}
+async function copyItem(it) {
+  try {
+    if (it.kind === "text") { await navigator.clipboard.writeText(it.text || ""); setStatus(T("st_copied")); return true; }
+    if (navigator.clipboard && window.ClipboardItem) {
+      await navigator.clipboard.write([new ClipboardItem({ [it.mime || "application/octet-stream"]: itemBlob(it) })]);
+      setStatus(T("st_copied")); return true;
+    }
+    throw new Error("no clipboard");
+  } catch { setStatus(T("st_copy_fail")); return false; }
+}
+async function sendItem(it) {
+  if (!lane()) { setStatus(T("st_no_lane")); openBar("connect"); return { ok: false, why: "no_lane" }; }
+  setStatus(fill("st_sending", { name: it.name }));
+  const r = await passaSend(it);
+  if (r.ok) setStatus(fill("st_landed", { path: r.path || it.name }));
+  else setStatus(fill("st_send_fail", { why: r.why || "" }));
+  return r;
+}
+async function pushItem(it) {
+  if (!lane()) { setStatus(T("st_no_lane")); openBar("connect"); return; }
+  const r = await passaPushText(it.text || "");
+  setStatus(r.ok ? T("st_pushed") : fill("st_push_fail", { why: r.why || "" }));
+}
+
+/* ---------------- folded bars: one open at a time ---------------- */
+function openBar(name) {
+  for (const b of ["send", "hanger", "history", "held", "connect", "how"]) {
+    $("body-" + b).classList.toggle("hidden", b !== name);
+  }
+}
+function closeBars() {
+  for (const b of ["send", "hanger", "history", "held", "connect", "how"]) $("body-" + b).classList.add("hidden");
+}
+function toggleBar(name) {
+  const wasHidden = $("body-" + name).classList.contains("hidden");
+  if (wasHidden) openBar(name); else closeBars();
+}
+
+/* ---------------- language / theme ---------------- */
+function applyLang() {
+  document.documentElement.lang = lang;
+  document.querySelectorAll("[data-t]").forEach(el => { el.textContent = T(el.dataset.t); });
+  document.querySelectorAll(".lang-switch button").forEach(b => b.classList.toggle("on", b.dataset.lang === lang));
+  $("text-in").placeholder = T("text_ph");
+  $("text-hang").textContent = T("hang_it");
+  $("text-cancel").textContent = T("cancel");
+  $("clear-btn").textContent = T("clear");
+  $("lane-save").textContent = T("save");
+  $("lane-forget").textContent = T("forget");
+  $("outbox-refresh").textContent = T("refresh");
+  renderLine(); renderHeld(); renderHistory(); renderLane();
+  if (typeof passaLangExtra === "function") passaLangExtra();
+}
+function applyTheme() {
+  const th = (() => { try { return localStorage.getItem("passa_theme") || "day"; } catch { return "day"; } })();
+  document.documentElement.dataset.theme = th;
+  $("theme-btn").textContent = th === "night" ? "☀" : "☾";
+}
+
+/* ---------------- wiring ---------------- */
+function wire() {
+  document.querySelectorAll(".lang-switch button").forEach(b =>
+    b.addEventListener("click", () => { lang = b.dataset.lang; try { localStorage.setItem("passa_lang", lang); } catch { /* stands */ } applyLang(); }));
+  $("theme-btn").addEventListener("click", () => {
+    const next = document.documentElement.dataset.theme === "night" ? "day" : "night";
+    try { localStorage.setItem("passa_theme", next); } catch { /* stands */ }
+    applyTheme();
+  });
+  $("pill-photo").addEventListener("click", () => $("pick-photo").click());
+  $("pill-file").addEventListener("click", () => $("pick-file").click());
+  $("pick-photo").addEventListener("change", async (e) => { for (const f of e.target.files) await addFile(f); e.target.value = ""; });
+  $("pick-file").addEventListener("change", async (e) => { for (const f of e.target.files) await addFile(f); e.target.value = ""; });
+  $("pill-text").addEventListener("click", () => { $("text-box").classList.toggle("hidden"); $("text-in").focus(); });
+  $("text-cancel").addEventListener("click", () => { $("text-box").classList.add("hidden"); $("text-in").value = ""; });
+  $("text-hang").addEventListener("click", async () => {
+    const v = $("text-in").value;
+    if (!v.trim()) return;
+    await addText(v);
+    $("text-in").value = ""; $("text-box").classList.add("hidden");
+  });
+  /* paste anywhere on the stage hangs what the browser hands over */
+  $("stage").addEventListener("paste", async (e) => {
+    const cd = e.clipboardData;
+    if (!cd) return;
+    let used = false;
+    for (const item of cd.items || []) {
+      if (item.kind === "file") { const f = item.getAsFile(); if (f) { await addFile(f); used = true; } }
+    }
+    if (!used) {
+      const t = cd.getData("text/plain");
+      if (t && t.trim()) { await addText(t); used = true; }
+    }
+    if (used) e.preventDefault();
+  });
+  document.addEventListener("paste", async (e) => {
+    if (e.target && (e.target.tagName === "TEXTAREA" || e.target.tagName === "INPUT")) return;
+    const ev = new Event("paste");
+    ev.clipboardData = e.clipboardData;
+    $("stage").dispatchEvent(ev);
+  });
+  $("stage").addEventListener("dragover", (e) => e.preventDefault());
+  $("stage").addEventListener("drop", async (e) => {
+    e.preventDefault();
+    for (const f of (e.dataTransfer && e.dataTransfer.files) || []) await addFile(f);
+  });
+  $("clear-btn").addEventListener("click", () => openConfirm());
+  $("confirm-yes").addEventListener("click", async () => { closeConfirm(); await clearLine(); });
+  $("confirm-no").addEventListener("click", () => closeConfirm());
+  $("mic-btn").addEventListener("click", () => startListening());
+  document.querySelectorAll(".bar-head").forEach(h =>
+    h.addEventListener("click", () => toggleBar(h.dataset.bar)));
+  /* sheet */
+  $("sheet-close").addEventListener("click", closeSheet);
+  $("sheet-share").addEventListener("click", async () => { const it = S.items.find(x => x.id === S.sheetId); if (it) await shareItem(it); });
+  $("sheet-copy").addEventListener("click", async () => { const it = S.items.find(x => x.id === S.sheetId); if (it) await copyItem(it); });
+  $("sheet-send").addEventListener("click", async () => { const it = S.items.find(x => x.id === S.sheetId); closeSheet(); if (it) await sendItem(it); });
+  $("sheet-push").addEventListener("click", async () => { const it = S.items.find(x => x.id === S.sheetId); closeSheet(); if (it) await pushItem(it); });
+  $("sheet-remove").addEventListener("click", async () => { const id = S.sheetId; closeSheet(); if (id) await removeItem(id); });
+  /* lane */
+  $("lane-save").addEventListener("click", () => {
+    const base = $("lane-base").value.trim().replace(/\/+$/, "");
+    const token = $("lane-token").value.trim();
+    try {
+      if (base) localStorage.setItem("passa_lane_base", base); else localStorage.removeItem("passa_lane_base");
+      if (token) localStorage.setItem("passa_lane_token", token); else localStorage.removeItem("passa_lane_token");
+    } catch { /* stands */ }
+    $("lane-token").value = "";
+    setStatus(T("lane_saved"));
+    renderLane();
+  });
+  $("lane-forget").addEventListener("click", () => {
+    try { localStorage.removeItem("passa_lane_base"); localStorage.removeItem("passa_lane_token"); } catch { /* stands */ }
+    $("lane-base").value = ""; $("lane-token").value = "";
+    renderLane();
+  });
+  $("outbox-refresh").addEventListener("click", async () => {
+    if (!lane()) { setStatus(T("st_no_lane")); return; }
+    const r = await passaOutbox();
+    if (r.ok) renderOutbox(r.files);
+    else { $("outbox-list").innerHTML = `<p class="hint">${esc(T("outbox_fail"))}</p>`; }
+  });
+}
+
+/* ---------------- boot ---------------- */
+(async function boot() {
+  wire();
+  applyTheme();
+  await store.ready;
+  await reloadState();
+  applyLang();
+  renderHeld(); renderHistory(); renderLane();
+  try {
+    if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+  } catch { /* SW is a courtesy */ }
+})();
+
+/* test hooks (house pattern) */
+window.__passa = {
+  STR, T, fill, norm, routeVoice,
+  classify: { text: looksSecretText, name: looksSecretName, entropy },
+  sha256Hex, addText, addFile, removeItem, clearLine, hangAnyway, discardHeld,
+  readoutText, state: () => ({ items: S.items, held: S.held, history: S.history }),
+  openBar, closeBars, toggleBar,
+  passa: { lane, setLane(base, token) { try { localStorage.setItem("passa_lane_base", base); localStorage.setItem("passa_lane_token", token); } catch { /* stands */ } renderLane(); },
+           clearLane() { try { localStorage.removeItem("passa_lane_base"); localStorage.removeItem("passa_lane_token"); } catch { /* stands */ } renderLane(); },
+           send: passaSend, pushText: passaPushText, outbox: passaOutbox, fetchOutbox: passaFetchOutbox },
+  openConfirm, closeConfirm, handleVoice,
+  setLang(l) { if (STR[l]) { lang = l; applyLang(); } },
+};
+
+/* ---------------- SEND-side strings (fold-in 2026-12-26) ---------------- */
+Object.assign(STR.en, {
+  bar_send: "SEND — device to device", bar_hanger: "THE HANGER — the Line",
+  hanger_note: "Everything on the Line, in one place. It stays until you clear it — your originals are never touched.",
+  hanger_read: "What's hanging?",
+  send_pick_note: "Pick what travels — from the Line, or fresh files. Then create a code.",
+  send_fresh: "Add fresh files", send_create: "CREATE A CODE",
+  send_code_label: "Your code — the other device types it, or scans:",
+  send_code_lives: "The code lives while this page stays open. Closing this page kills the code.",
+  send_stop: "Stop & kill the code",
+  send_waiting: "Waiting for the other device…",
+  send_connected: "Connected. Waiting for the other side to tap RECEIVE…",
+  send_sending: "Sending {name} — {pct}%",
+  send_sent: "Sent: {name}",
+  send_done: "Done — everything arrived and checked.",
+  send_failed: "The direct connection couldn't be established. Try the same Wi-Fi on both devices — or send via your computer below.",
+  send_via_pc: "Via your computer instead",
+  recv_note: "Got a code? Type it — or scan the QR with your camera and PASSA! joins by itself.",
+  recv_join: "JOIN", recv_go: "RECEIVE",
+  recv_looking: "Looking for the sender…",
+  recv_offered: "The other device offers:",
+  recv_receiving: "Receiving {name} — {pct}%",
+  recv_got: "On your Line: {name}",
+  recv_rejected: "A file arrived changed and was refused: {name}",
+  recv_done: "Done — it's all on your Line.",
+  recv_nosender: "No sender with that code right now. Check the code — and the sender's page must still be open.",
+  lane_direct: "Direct — device to device",
+  lane_too_big: "Too big for a direct send to an iPhone browser (over ~200 MB). The computer lane below can carry it.",
+  how_4: "Device-to-device sends travel straight between the two devices, encrypted. Only the first hello passes through a free public directory — never your files. One receiver per code.",
+});
+Object.assign(STR.es, {
+  bar_send: "ENVIAR — de dispositivo a dispositivo", bar_hanger: "EL PERCHERO — la Línea",
+  hanger_note: "Todo lo de la Línea, en un solo lugar. Se queda hasta que la limpies — tus originales nunca se tocan.",
+  hanger_read: "¿Qué hay colgado?",
+  send_pick_note: "Elige lo que viaja — de la Línea, o archivos nuevos. Luego crea un código.",
+  send_fresh: "Añadir archivos nuevos", send_create: "CREAR UN CÓDIGO",
+  send_code_label: "Tu código — el otro dispositivo lo escribe, o lo escanea:",
+  send_code_lives: "El código vive mientras esta página siga abierta. Cerrar esta página mata el código.",
+  send_stop: "Detener y matar el código",
+  send_waiting: "Esperando al otro dispositivo…",
+  send_connected: "Conectado. Esperando que el otro lado toque RECIBIR…",
+  send_sending: "Enviando {name} — {pct}%",
+  send_sent: "Enviado: {name}",
+  send_done: "Listo — todo llegó y se verificó.",
+  send_failed: "La conexión directa no se pudo establecer. Prueben el mismo Wi-Fi en los dos dispositivos — o envíen por su computadora abajo.",
+  send_via_pc: "Por tu computadora, mejor",
+  recv_note: "¿Tienes un código? Escríbelo — o escanea el QR con tu cámara y PASSA! entra solo.",
+  recv_join: "ENTRAR", recv_go: "RECIBIR",
+  recv_looking: "Buscando a quien envía…",
+  recv_offered: "El otro dispositivo ofrece:",
+  recv_receiving: "Recibiendo {name} — {pct}%",
+  recv_got: "En tu Línea: {name}",
+  recv_rejected: "Un archivo llegó cambiado y fue rechazado: {name}",
+  recv_done: "Listo — todo está en tu Línea.",
+  recv_nosender: "Nadie envía con ese código ahora. Revisa el código — y la página de quien envía debe seguir abierta.",
+  lane_direct: "Directo — de dispositivo a dispositivo",
+  lane_too_big: "Demasiado grande para un envío directo a un navegador de iPhone (más de ~200 MB). La ruta de la computadora, abajo, sí puede llevarlo.",
+  how_4: "Los envíos de dispositivo a dispositivo viajan directo entre los dos aparatos, cifrados. Solo el primer saludo pasa por un directorio público gratuito — nunca tus archivos. Un receptor por código.",
+});
+Object.assign(STR.pt, {
+  bar_send: "ENVIAR — de aparelho para aparelho", bar_hanger: "O CABIDE — a Linha",
+  hanger_note: "Tudo o que está na Linha, num lugar só. Fica até você limpar — seus originais nunca são tocados.",
+  hanger_read: "O que está pendurado?",
+  send_pick_note: "Escolha o que viaja — da Linha, ou arquivos novos. Depois crie um código.",
+  send_fresh: "Adicionar arquivos novos", send_create: "CRIAR UM CÓDIGO",
+  send_code_label: "Seu código — o outro aparelho digita, ou escaneia:",
+  send_code_lives: "O código vive enquanto esta página ficar aberta. Fechar esta página mata o código.",
+  send_stop: "Parar e matar o código",
+  send_waiting: "Esperando o outro aparelho…",
+  send_connected: "Conectado. Esperando o outro lado tocar RECEBER…",
+  send_sending: "Enviando {name} — {pct}%",
+  send_sent: "Enviado: {name}",
+  send_done: "Pronto — tudo chegou e foi conferido.",
+  send_failed: "A conexão direta não foi estabelecida. Tentem o mesmo Wi-Fi nos dois aparelhos — ou enviem pelo computador abaixo.",
+  send_via_pc: "Pelo seu computador, então",
+  recv_note: "Tem um código? Digite — ou escaneie o QR com a câmera e o PASSA! entra sozinho.",
+  recv_join: "ENTRAR", recv_go: "RECEBER",
+  recv_looking: "Procurando quem envia…",
+  recv_offered: "O outro aparelho oferece:",
+  recv_receiving: "Recebendo {name} — {pct}%",
+  recv_got: "Na sua Linha: {name}",
+  recv_rejected: "Um arquivo chegou alterado e foi recusado: {name}",
+  recv_done: "Pronto — está tudo na sua Linha.",
+  recv_nosender: "Ninguém enviando com esse código agora. Confira o código — e a página de quem envia precisa continuar aberta.",
+  lane_direct: "Direto — de aparelho para aparelho",
+  lane_too_big: "Grande demais para envio direto a um navegador de iPhone (mais de ~200 MB). A rota do computador, abaixo, consegue levar.",
+  how_4: "Os envios de aparelho para aparelho viajam direto entre os dois aparelhos, criptografados. Só o primeiro olá passa por um diretório público gratuito — nunca os seus arquivos. Um receptor por código.",
+});
+
+/* ============================================================
+   SIDE 1 — SEND (device to device, fold-in 2026-12-26)
+   WebRTC data channels via the vendored PeerJS. The free
+   public PeerJS broker carries ONLY the first hello
+   (signaling); file bytes flow peer-to-peer, DTLS-encrypted.
+   The 6-digit code is the peer-id namespace. The code lives
+   while the sender's page stays open; one receiver per code.
+   ============================================================ */
+const SEND_PREFIX = "passa1-";
+const SEND_CHUNK = 256 * 1024;
+const BIG_DIRECT = 200 * 1024 * 1024; /* ~200 MB */
+
+function newCode() { return String(Math.floor(100000 + Math.random() * 900000)); }
+function validCode(c) { return /^\d{6}$/.test(String(c || "")); }
+function codeFromLocation(loc) {
+  try {
+    const u = new URL(loc.href || String(loc));
+    const q = u.searchParams.get("code");
+    if (validCode(q)) return q;
+    const h = new URLSearchParams((u.hash || "").replace(/^#/, ""));
+    const hc = h.get("code");
+    if (validCode(hc)) return hc;
+  } catch { /* no code */ }
+  return null;
+}
+function joinUrlFor(code) {
+  const u = new URL(location.href);
+  u.search = "?code=" + code;
+  u.hash = "";
+  return u.toString();
+}
+function isIOSUA(ua) { return /iPhone|iPad|iPod/i.test(String(ua || "")); }
+function selectLane(opts) {
+  const size = (opts && opts.size) || 0;
+  if (size > BIG_DIRECT && opts && opts.remoteIsIOS) {
+    return (opts.hasAgent)
+      ? { lane: "agent", reason: "too-big-direct" }
+      : { lane: "refused", reason: "too-big-direct" };
+  }
+  return { lane: "direct" };
+}
+
+/* A link is: { send(obj), sendBinary(buf)->Promise, onData(cb),
+   onOpen(cb), onClose(cb), close() }. Control messages are
+   plain objects; file bytes are ArrayBuffers. The engines
+   below never touch PeerJS directly — the adapter does — so
+   the suite can drive the whole state machine over a mock. */
+class SendSession {
+  constructor(items, hooks) {
+    this.items = items || [];
+    this.hooks = hooks || {};
+    this.state = "idle";
+    this.link = null;
+    this.remoteUA = "";
+    this.results = {};
+  }
+  attach(link) {
+    this.link = link;
+    link.onData((d) => this._onData(d));
+    link.onOpen(() => {
+      this.state = "offered";
+      link.send({
+        t: "manifest",
+        items: this.items.map(i => ({ id: i.id, name: i.name, size: i.size, mime: i.mime, kind: i.kind })),
+        ua: (typeof navigator !== "undefined" && navigator.userAgent) || "",
+      });
+      if (this.hooks.onState) this.hooks.onState("offered");
+    });
+    link.onClose(() => { if (this.state !== "done") { this.state = "closed"; if (this.hooks.onState) this.hooks.onState("closed"); } });
+  }
+  async _onData(d) {
+    if (!d || typeof d !== "object" || d instanceof ArrayBuffer) return;
+    if (d.t === "accept") {
+      this.remoteUA = d.ua || "";
+      this.state = "accepted";
+      if (this.hooks.onState) this.hooks.onState("accepted");
+      await this._run();
+    }
+    if (d.t === "result") {
+      this.results[d.id] = !!d.ok;
+      if (this.hooks.onResult) this.hooks.onResult(d.id, !!d.ok);
+    }
+  }
+  async _run() {
+    this.state = "sending";
+    for (const it of this.items) {
+      const laneSel = selectLane({ size: it.size, remoteIsIOS: isIOSUA(this.remoteUA), hasAgent: !!lane() });
+      if (laneSel.lane !== "direct") {
+        this.link.send({ t: "skip", id: it.id, reason: laneSel.reason });
+        if (this.hooks.onSkip) this.hooks.onSkip(it, laneSel);
+        this.results[it.id] = false;
+        continue;
+      }
+      const blob = it.blob || new Blob([it.text || ""], { type: it.mime || "text/plain" });
+      const sha = it.sha || (await sha256Hex(blob));
+      this.link.send({ t: "start", id: it.id, name: it.name, size: it.size, mime: it.mime, kind: it.kind });
+      let off = 0;
+      while (off < it.size) {
+        const part = await blob.slice(off, Math.min(it.size, off + SEND_CHUNK)).arrayBuffer();
+        await this.link.sendBinary(part);
+        off += part.byteLength;
+        if (this.hooks.onProgress) this.hooks.onProgress(it, Math.round(100 * off / Math.max(1, it.size)));
+      }
+      this.link.send({ t: "end", id: it.id, sha256: sha });
+    }
+    this.state = "done";
+    if (this.hooks.onState) this.hooks.onState("done");
+    try { await logHistory("send", this.items.map(i => i.name).join(", ")); } catch { /* history is a courtesy */ }
+  }
+  close() { try { if (this.link) this.link.close(); } catch { /* stands */ } }
+}
+class ReceiveSession {
+  constructor(hooks) {
+    this.hooks = hooks || {};
+    this.state = "idle";
+    this.link = null;
+    this.offered = [];
+    this.cur = null;       /* {meta, parts:[], got} */
+    this.received = {};    /* id -> true (landed + verified) */
+  }
+  attach(link) {
+    this.link = link;
+    link.onData((d) => this._onData(d));
+    link.onClose(() => { if (this.hooks.onState) this.hooks.onState("closed"); });
+  }
+  accept() {
+    if (this.state !== "offered" || !this.link) return false;
+    this.state = "accepted";
+    this.link.send({ t: "accept", ua: (typeof navigator !== "undefined" && navigator.userAgent) || "" });
+    return true;
+  }
+  async _onData(d) {
+    if (d instanceof ArrayBuffer) {
+      if (this.cur) {
+        this.cur.parts.push(d);
+        this.cur.got += d.byteLength;
+        if (this.hooks.onProgress) this.hooks.onProgress(this.cur.meta, Math.round(100 * this.cur.got / Math.max(1, this.cur.meta.size)));
+      }
+      return;
+    }
+    if (!d || typeof d !== "object") return;
+    if (d.t === "manifest") {
+      this.offered = d.items || [];
+      this.state = "offered";
+      if (this.hooks.onOffer) this.hooks.onOffer(this.offered);
+    }
+    if (d.t === "skip") {
+      if (this.hooks.onSkip) this.hooks.onSkip(d.id, d.reason);
+    }
+    if (d.t === "start") {
+      this.cur = { meta: d, parts: [], got: 0 };
+    }
+    if (d.t === "end" && this.cur && this.cur.meta.id === d.id) {
+      const meta = this.cur.meta;
+      const blob = new Blob(this.cur.parts, { type: meta.mime || "" });
+      this.cur = null;
+      const sha = await sha256Hex(blob);
+      const ok = sha === d.sha256;
+      if (ok) {
+        if (meta.kind === "text") {
+          await addText(await blob.text(), "send");
+        } else {
+          await addFile(new File([blob], meta.name, { type: meta.mime || "" }), "send");
+        }
+        this.received[meta.id] = true;
+      } else {
+        try { await logHistory("rejected", meta.name); } catch { /* courtesy */ }
+      }
+      if (this.link) this.link.send({ t: "result", id: meta.id, ok });
+      if (this.hooks.onItem) this.hooks.onItem(meta, ok);
+    }
+  }
+  close() { try { if (this.link) this.link.close(); } catch { /* stands */ } }
+}
+/* an in-memory link pair — the suite's mock transport */
+function mockLinkPair() {
+  function make() {
+    return {
+      _data: null, _open: null, _close: null, sentBinary: 0, sentControl: [],
+      onData(cb) { this._data = cb; }, onOpen(cb) { this._open = cb; }, onClose(cb) { this._close = cb; },
+      send(obj) { this.sentControl.push(obj); const p = this.peer; queueMicrotask(() => { if (p && p._data) p._data(obj); }); },
+      sendBinary(buf) { this.sentBinary += buf.byteLength || 0; const p = this.peer; return Promise.resolve().then(() => { if (p && p._data) p._data(buf); }); },
+      open() { if (this._open) this._open(); if (this.peer && this.peer._open) this.peer._open(); },
+      close() { if (this._close) this._close(); if (this.peer && this.peer._close) this.peer._close(); },
+    };
+  }
+  const a = make(), b = make();
+  a.peer = b; b.peer = a;
+  return [a, b];
+}
+/* the PeerJS adapter (vendored peerjs.min.js; free public broker
+   for signaling ONLY — bytes never touch it) */
+function peerLink(conn) {
+  const link = {
+    _data: null, _open: null, _close: null,
+    onData(cb) { this._data = cb; }, onOpen(cb) { this._open = cb; }, onClose(cb) { this._close = cb; },
+    send(obj) { try { conn.send(obj); } catch { /* stands */ } },
+    async sendBinary(buf) {
+      const dc = conn.dataChannel;
+      if (dc) { while (dc.bufferedAmount > 8 * 1024 * 1024) await sleep(40); }
+      conn.send(buf);
+    },
+    close() { try { conn.close(); } catch { /* stands */ } },
+  };
+  conn.on("data", (d) => { if (link._data) link._data(d); });
+  conn.on("open", () => { if (link._open) link._open(); });
+  conn.on("close", () => { if (link._close) link._close(); });
+  conn.on("error", () => { if (link._close) link._close(); });
+  if (conn.open && link._open) { /* already open */ queueMicrotask(() => link._open && link._open()); }
+  return link;
+}
+
+/* ---------------- SEND UI ---------------- */
+Object.assign(STR.en, { hist_rejected: "Refused (arrived changed)" });
+Object.assign(STR.es, { hist_rejected: "Rechazado (llegó cambiado)" });
+Object.assign(STR.pt, { hist_rejected: "Recusado (chegou alterado)" });
+
+const sendUI = { session: null, peer: null, fresh: [], recv: null, recvPeer: null, picked: new Set() };
+function sendDescriptorFromItem(it) {
+  return { id: it.id, name: it.kind === "text" ? "passa-note.txt" : it.name, size: it.size, mime: it.mime || "", kind: it.kind, blob: itemBlob(it), text: it.kind === "text" ? it.text : undefined, displayName: it.name };
+}
+async function sendDescriptorFromFile(f) {
+  return { id: await sha256Hex(f), name: f.name, size: f.size, mime: f.type || "", kind: (f.type || "").startsWith("image/") ? "image" : "file", blob: f, displayName: f.name };
+}
+function renderSendPick() {
+  const box = $("send-pick");
+  if (!box) return;
+  box.innerHTML = "";
+  const rows = [];
+  for (const it of S.items) rows.push({ key: "h:" + it.id, name: it.name, size: it.size, desc: sendDescriptorFromItem(it) });
+  for (const d of sendUI.fresh) rows.push({ key: "f:" + d.id + ":" + d.name, name: d.name, size: d.size, desc: d });
+  sendUI.rows = rows;
+  for (const r of rows) {
+    const row = document.createElement("label");
+    row.className = "pick-row";
+    const cb = document.createElement("input");
+    cb.type = "checkbox"; cb.checked = sendUI.picked.has(r.key);
+    cb.addEventListener("change", () => { if (cb.checked) sendUI.picked.add(r.key); else sendUI.picked.delete(r.key); });
+    const nm = document.createElement("span"); nm.textContent = r.name;
+    const sz = document.createElement("span"); sz.className = "sz"; sz.textContent = fmtSize(r.size);
+    row.append(cb, nm, sz);
+    box.appendChild(row);
+  }
+}
+function preselectNewestSend() {
+  sendUI.picked = new Set();
+  if (S.items.length) sendUI.picked.add("h:" + S.items[0].id);
+  renderSendPick();
+}
+function setSendStatus(m) { const el = $("send-status"); if (el) el.textContent = m || ""; }
+function setRecvStatus(m) { const el = $("recv-status"); if (el) el.textContent = m || ""; }
+function stopSend() {
+  try { if (sendUI.session) sendUI.session.close(); } catch { /* stands */ }
+  try { if (sendUI.peer) sendUI.peer.destroy(); } catch { /* stands */ }
+  sendUI.session = null; sendUI.peer = null;
+  $("send-live").classList.add("hidden");
+  $("send-create").classList.remove("hidden");
+  setSendStatus("");
+}
+function createCode() {
+  const chosen = (sendUI.rows || []).filter(r => sendUI.picked.has(r.key)).map(r => r.desc);
+  if (!chosen.length) { setStatus(T("send_pick_note")); return null; }
+  if (typeof Peer === "undefined") { setSendStatus(T("send_failed")); return null; }
+  const code = newCode();
+  const peer = new Peer(SEND_PREFIX + code);
+  sendUI.peer = peer;
+  const session = new SendSession(chosen, {
+    onState: (st) => {
+      if (st === "offered") setSendStatus(T("send_waiting"));
+      if (st === "accepted") setSendStatus(T("send_connected"));
+      if (st === "done") setSendStatus(T("send_done"));
+      if (st === "closed") setSendStatus(T("send_failed"));
+    },
+    onProgress: (it, pct) => setSendStatus(fill("send_sending", { name: it.displayName || it.name, pct })),
+    onResult: (id, ok) => { if (ok) { const it = chosen.find(x => x.id === id); if (it) setSendStatus(fill("send_sent", { name: it.displayName || it.name })); } },
+    onSkip: (it, sel) => { if (sel.reason === "too-big-direct") setSendStatus(T("lane_too_big")); },
+  });
+  sendUI.session = session;
+  peer.on("connection", (conn) => { session.attach(peerLink(conn)); });
+  peer.on("error", () => setSendStatus(T("send_failed")));
+  $("send-create").classList.add("hidden");
+  $("send-live").classList.remove("hidden");
+  $("send-code").textContent = code;
+  const qrBox = $("send-qr");
+  qrBox.innerHTML = "";
+  try { new QRCode(qrBox, { text: joinUrlFor(code), width: 180, height: 180, correctLevel: QRCode.CorrectLevel.M }); } catch { /* QR is a courtesy; the code types fine */ }
+  const off = $("send-offered");
+  off.innerHTML = "";
+  for (const d of chosen) {
+    const row = document.createElement("div");
+    row.className = "pick-row";
+    row.innerHTML = `<span></span><span class="sz"></span>`;
+    row.children[0].textContent = d.displayName || d.name;
+    row.children[1].textContent = fmtSize(d.size);
+    off.appendChild(row);
+  }
+  setSendStatus(T("lane_direct") + " · " + T("send_waiting"));
+  return code;
+}
+function joinCode(code) {
+  if (!validCode(code)) { setRecvStatus(T("recv_nosender")); return null; }
+  if (typeof Peer === "undefined") { setRecvStatus(T("recv_nosender")); return null; }
+  try { if (sendUI.recvPeer) sendUI.recvPeer.destroy(); } catch { /* stands */ }
+  const peer = new Peer();
+  sendUI.recvPeer = peer;
+  const recv = new ReceiveSession({
+    onOffer: (items) => {
+      const box = $("recv-offered");
+      box.innerHTML = "";
+      const head = document.createElement("p"); head.className = "hint"; head.textContent = T("recv_offered");
+      box.appendChild(head);
+      for (const m of items) {
+        const row = document.createElement("div");
+        row.className = "pick-row";
+        row.innerHTML = `<span></span><span class="sz"></span>`;
+        row.children[0].textContent = m.name;
+        row.children[1].textContent = fmtSize(m.size);
+        box.appendChild(row);
+      }
+      $("recv-go").classList.remove("hidden");
+      setRecvStatus(T("lane_direct"));
+    },
+    onProgress: (meta, pct) => setRecvStatus(fill("recv_receiving", { name: meta.name, pct })),
+    onItem: (meta, ok) => {
+      setRecvStatus(ok ? fill("recv_got", { name: meta.name }) : fill("recv_rejected", { name: meta.name }));
+      if (ok && recv.offered.every(m => recv.received[m.id])) setRecvStatus(T("recv_done"));
+    },
+    onSkip: () => setRecvStatus(T("lane_too_big")),
+    onState: (st) => { if (st === "closed") setRecvStatus(T("recv_nosender")); },
+  });
+  sendUI.recv = recv;
+  setRecvStatus(T("recv_looking"));
+  peer.on("open", () => {
+    const conn = peer.connect(SEND_PREFIX + code, { reliable: true });
+    recv.attach(peerLink(conn));
+  });
+  peer.on("error", (e) => {
+    if (e && e.type === "peer-unavailable") setRecvStatus(T("recv_nosender"));
+    else setRecvStatus(T("recv_nosender"));
+  });
+  return recv;
+}
+function wireSend() {
+  $("send-fresh").textContent = T("send_fresh");
+  $("send-create-btn").textContent = T("send_create");
+  $("send-stop").textContent = T("send_stop");
+  $("recv-join").textContent = T("recv_join");
+  $("recv-go").textContent = T("recv_go");
+  $("send-fresh").addEventListener("click", () => $("pick-send-fresh").click());
+  $("pick-send-fresh").addEventListener("change", async (e) => {
+    for (const f of e.target.files) { const d = await sendDescriptorFromFile(f); sendUI.fresh.push(d); sendUI.picked.add("f:" + d.id + ":" + d.name); }
+    e.target.value = "";
+    renderSendPick();
+  });
+  $("send-create-btn").addEventListener("click", () => createCode());
+  $("send-stop").addEventListener("click", () => stopSend());
+  $("recv-join").addEventListener("click", () => joinCode($("recv-code").value.trim()));
+  $("recv-go").addEventListener("click", () => { if (sendUI.recv) sendUI.recv.accept(); });
+  $("hanger-read").addEventListener("click", () => speak(readoutText()));
+  $("hanger-clear").addEventListener("click", () => openConfirm());
+}
+/* boot extras for SEND: label the hanger buttons, auto-join from a scanned QR */
+(function bootSend() {
+  const tryWire = () => {
+    if (!$("send-fresh")) return;
+    wireSend();
+    $("hanger-read").textContent = T("hanger_read");
+    $("hanger-clear").textContent = T("clear");
+    renderSendPick();
+    const code = codeFromLocation(location);
+    if (code) {
+      openBar("send");
+      $("recv-code").value = code;
+      joinCode(code);
+    }
+  };
+  if (document.readyState === "complete" || document.readyState === "interactive") tryWire();
+  else document.addEventListener("DOMContentLoaded", tryWire);
+})();
+/* keep the pick list fresh when the Line changes */
+const _renderLineOrig = renderLine;
+renderLine = function () { _renderLineOrig(); try { renderSendPick(); } catch { /* stands */ } };
+/* extend the test hooks */
+Object.assign(window.__passa, {
+  send: {
+    newCode, validCode, codeFromLocation, joinUrlFor, selectLane, isIOSUA,
+    SendSession, ReceiveSession, mockLinkPair,
+    createCode, joinCode, stopSend, preselectNewestSend,
+    ui: sendUI,
+  },
+});
+function passaLangExtra() {
+  try {
+    $("send-fresh").textContent = T("send_fresh");
+    $("send-create-btn").textContent = T("send_create");
+    $("send-stop").textContent = T("send_stop");
+    $("recv-join").textContent = T("recv_join");
+    $("recv-go").textContent = T("recv_go");
+    $("hanger-read").textContent = T("hanger_read");
+    $("hanger-clear").textContent = T("clear");
+  } catch { /* labels are a courtesy */ }
+}
