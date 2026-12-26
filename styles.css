@@ -239,7 +239,13 @@ body.bar-open .hud { display: none; } /* shrunk stage: HUD callouts would crowd 
   padding: .42rem .65rem; min-height: 38px; font-weight: 700; font-size: .82rem; letter-spacing: .05em; }
 #db-dot { flex: 0 0 auto; width: 8px; height: 8px; transform: rotate(45deg);
   background: var(--holo); box-shadow: 0 0 8px var(--holo); }
-#db-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* v1.2.1: two-part text — #db-name is the ONLY truncating element
+   (ellipsis, squeezed first); #db-fact never truncates: it wraps
+   rather than cut the destination · time / % / waiting words /
+   failure reason, and the bar grows taller instead. */
+#db-text { flex: 1 1 auto; display: flex; align-items: baseline; min-width: 0; }
+#db-name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#db-fact { flex: 0 1 auto; }
 #db-close { flex: 0 0 auto; width: 42px; background: transparent; border: 0;
   border-left: 1px solid var(--panel-brd); color: var(--ink-2); font-size: 1.1rem; line-height: 1; }
 #delivery-bar.db-sending::before { content: ""; position: absolute; inset: 0; pointer-events: none;

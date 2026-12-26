@@ -7,10 +7,10 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="PASSA!">
 <title>PASSA! — share files by voice.</title>
-<link rel="manifest" href="manifest.json?v=passa12">
-<link rel="apple-touch-icon" href="apple-touch-icon.png?v=passa12">
-<link rel="icon" type="image/png" href="icon-192.png?v=passa12">
-<link rel="stylesheet" href="styles.css?v=passa12">
+<link rel="manifest" href="manifest.json?v=passa121">
+<link rel="apple-touch-icon" href="apple-touch-icon.png?v=passa121">
+<link rel="icon" type="image/png" href="icon-192.png?v=passa121">
+<link rel="stylesheet" href="styles.css?v=passa121">
 </head>
 <body>
 <div id="app">
@@ -66,7 +66,7 @@
 
     <!-- v1.2 DELIVERY BAR — the stage's receipt: sending / waiting / delivered / not delivered -->
     <div id="delivery-bar" class="hidden" role="status">
-      <button type="button" id="db-main"><span id="db-dot" aria-hidden="true"></span><span id="db-text"></span></button>
+      <button type="button" id="db-main"><span id="db-dot" aria-hidden="true"></span><span id="db-text"><span id="db-name"></span><span id="db-fact"></span></span></button>
       <button type="button" id="db-close" class="hidden" aria-label="Dismiss">×</button>
     </div>
 
@@ -244,7 +244,7 @@
 
 <script src="peerjs.min.js"></script>
 <script src="qrcode.min.js"></script>
-<script src="app.js?v=passa12"></script>
+<script src="app.js?v=passa121"></script>
 <input type="file" id="pick-send-fresh" multiple hidden>
 </body>
 </html>

@@ -7,15 +7,15 @@
      origin and is never touched).
    The shell precache makes PASSA! open offline from its own
    files. */
-const CACHE = "passa-v12";
+const CACHE = "passa-v121";
 const SHELL = [
   "./",
   "./index.html",
-  "./styles.css?v=passa12",
-  "./app.js?v=passa12",
+  "./styles.css?v=passa121",
+  "./app.js?v=passa121",
   "./peerjs.min.js",
   "./qrcode.min.js",
-  "./manifest.json?v=passa12",
+  "./manifest.json?v=passa121",
   "./icon-192.png",
   "./icon-512.png",
   "./apple-touch-icon.png",

@@ -1508,31 +1508,45 @@ function passaLangExtra() {
    the bar opens History — the receipt is the door to the log.
    ============================================================ */
 Object.assign(STR.en, {
-  db_sending: "SENDING · {name} · {pct}%",
-  db_waiting: "SENT · {name} · WAITING FOR THE OTHER SIDE TO CONFIRM",
-  db_delivered_pc: "DELIVERED ✓ {name} — on your computer · {time}",
-  db_delivered_dev: "DELIVERED ✓ {name} — reached the other device · {time}",
-  db_failed: "NOT DELIVERED — {reason}",
+  /* v1.2.1: the bar's text is two spans — the NAME part may truncate,
+     the FACT part (destination · time / pct / waiting words) never does */
+  db_sending_name: "SENDING · {name}",
+  db_sending_fact: " · {pct}%",
+  db_waiting_name: "SENT · {name}",
+  db_waiting_fact: " · WAITING FOR THE OTHER SIDE TO CONFIRM",
+  db_delivered_name: "DELIVERED ✓ {name}",
+  db_delivered_fact_pc: " — on your computer · {time}",
+  db_delivered_fact_dev: " — reached the other device · {time}",
+  db_failed_name: "NOT DELIVERED",
+  db_failed_fact: " — {reason}",
   db_reason_hash: "the other side's copy didn't check out",
   db_reason_closed: "the connection closed before the other side confirmed",
   db_dismiss: "Dismiss",
 });
 Object.assign(STR.es, {
-  db_sending: "ENVIANDO · {name} · {pct}%",
-  db_waiting: "ENVIADO · {name} · ESPERANDO QUE EL OTRO LADO CONFIRME",
-  db_delivered_pc: "ENTREGADO ✓ {name} — en tu computadora · {time}",
-  db_delivered_dev: "ENTREGADO ✓ {name} — llegó al otro dispositivo · {time}",
-  db_failed: "NO ENTREGADO — {reason}",
+  db_sending_name: "ENVIANDO · {name}",
+  db_sending_fact: " · {pct}%",
+  db_waiting_name: "ENVIADO · {name}",
+  db_waiting_fact: " · ESPERANDO QUE EL OTRO LADO CONFIRME",
+  db_delivered_name: "ENTREGADO ✓ {name}",
+  db_delivered_fact_pc: " — en tu computadora · {time}",
+  db_delivered_fact_dev: " — llegó al otro dispositivo · {time}",
+  db_failed_name: "NO ENTREGADO",
+  db_failed_fact: " — {reason}",
   db_reason_hash: "la copia del otro lado no coincidió",
   db_reason_closed: "la conexión se cerró antes de que el otro lado confirmara",
   db_dismiss: "Descartar",
 });
 Object.assign(STR.pt, {
-  db_sending: "ENVIANDO · {name} · {pct}%",
-  db_waiting: "ENVIADO · {name} · ESPERANDO O OUTRO LADO CONFIRMAR",
-  db_delivered_pc: "ENTREGUE ✓ {name} — no seu computador · {time}",
-  db_delivered_dev: "ENTREGUE ✓ {name} — chegou ao outro aparelho · {time}",
-  db_failed: "NÃO ENTREGUE — {reason}",
+  db_sending_name: "ENVIANDO · {name}",
+  db_sending_fact: " · {pct}%",
+  db_waiting_name: "ENVIADO · {name}",
+  db_waiting_fact: " · ESPERANDO O OUTRO LADO CONFIRMAR",
+  db_delivered_name: "ENTREGUE ✓ {name}",
+  db_delivered_fact_pc: " — no seu computador · {time}",
+  db_delivered_fact_dev: " — chegou ao outro aparelho · {time}",
+  db_failed_name: "NÃO ENTREGUE",
+  db_failed_fact: " — {reason}",
   db_reason_hash: "a cópia do outro lado não conferiu",
   db_reason_closed: "a conexão fechou antes de o outro lado confirmar",
   db_dismiss: "Dispensar",
@@ -1563,16 +1577,19 @@ const Delivery = (() => {
     return true;
   }
   function render() {
-    const bar = $("delivery-bar"), text = $("db-text"), close = $("db-close");
-    if (!bar || !text) return;
+    const bar = $("delivery-bar"), nameEl = $("db-name"), factEl = $("db-fact"), close = $("db-close");
+    if (!bar || !nameEl || !factEl) return;
     if (D.state === "hidden") { bar.classList.add("hidden"); return; }
     bar.classList.remove("hidden");
     bar.classList.remove("db-sending", "db-waiting", "db-delivered", "db-failed");
     bar.classList.add("db-" + D.state);
-    if (D.state === "sending") text.textContent = fill("db_sending", { name: D.name, pct: D.pct });
-    else if (D.state === "waiting") text.textContent = fill("db_waiting", { name: D.name });
-    else if (D.state === "delivered") text.textContent = fill(D.lane === "pc" ? "db_delivered_pc" : "db_delivered_dev", { name: D.name, time: D.time });
-    else if (D.state === "failed") text.textContent = fill("db_failed", { reason: D.reason });
+    /* two-part paint (v1.2.1): the name span is the only part that may
+       truncate; the fact span — destination · time, the %, the waiting
+       words, the failure reason — always shows in full */
+    if (D.state === "sending") { nameEl.textContent = fill("db_sending_name", { name: D.name }); factEl.textContent = fill("db_sending_fact", { pct: D.pct }); }
+    else if (D.state === "waiting") { nameEl.textContent = fill("db_waiting_name", { name: D.name }); factEl.textContent = fill("db_waiting_fact", {}); }
+    else if (D.state === "delivered") { nameEl.textContent = fill("db_delivered_name", { name: D.name }); factEl.textContent = fill(D.lane === "pc" ? "db_delivered_fact_pc" : "db_delivered_fact_dev", { time: D.time }); }
+    else if (D.state === "failed") { nameEl.textContent = fill("db_failed_name", {}); factEl.textContent = fill("db_failed_fact", { reason: D.reason }); }
     if (close) {
       close.classList.toggle("hidden", !(D.state === "delivered" || D.state === "failed"));
       close.setAttribute("aria-label", T("db_dismiss"));
