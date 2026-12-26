@@ -7,10 +7,10 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="PASSA!">
 <title>PASSA! — share files by voice.</title>
-<link rel="manifest" href="manifest.json?v=passa14">
-<link rel="apple-touch-icon" href="apple-touch-icon.png?v=passa14">
-<link rel="icon" type="image/png" href="icon-192.png?v=passa14">
-<link rel="stylesheet" href="styles.css?v=passa14">
+<link rel="manifest" href="manifest.json?v=passa15">
+<link rel="apple-touch-icon" href="apple-touch-icon.png?v=passa15">
+<link rel="icon" type="image/png" href="icon-192.png?v=passa15">
+<link rel="stylesheet" href="styles.css?v=passa15">
 </head>
 <body>
 <div id="app">
@@ -118,11 +118,10 @@
     <button type="button" id="mic-chip" aria-label="Voice"><span aria-hidden="true">◉</span></button>
   </main>
 
-  <!-- FOLDED BARS — just the name until tapped -->
-  <section id="bars">
-    <div class="bar" id="bar-send">
-      <button type="button" class="bar-head" data-bar="send"><span data-t="bar_send_name"></span> <span class="chev">▾</span></button>
-      <div class="bar-body hidden" id="body-send">
+  <!-- v1.5: the five panel bodies park here, hidden. openBar() moves
+       one into the bottom sheet; closeBars() parks it back. -->
+  <div id="panel-park" class="hidden" aria-hidden="true">
+    <div class="bar-body hidden" id="body-send">
         <p class="promise-line" data-t="send_promise"></p>
         <div id="send-create">
           <p class="hint" data-t="send_pick_note"></p>
@@ -158,22 +157,12 @@
           </div>
         </div>
       </div>
-    </div>
-
-    <div class="bar" id="bar-history">
-      <button type="button" class="bar-head" data-bar="history"><span data-t="bar_history_name"></span> <span class="chev">▾</span></button>
-      <div class="bar-body hidden" id="body-history"><div id="history-list"></div></div>
-    </div>
-    <div class="bar" id="bar-held">
-      <button type="button" class="bar-head" data-bar="held"><span data-t="bar_held_name"></span> <span class="bar-count" id="held-count"></span> <span class="chev">▾</span></button>
-      <div class="bar-body hidden" id="body-held">
+    <div class="bar-body hidden" id="body-history"><div id="history-list"></div></div>
+    <div class="bar-body hidden" id="body-held">
         <p class="hint" data-t="held_note"></p>
         <div id="held-list"></div>
       </div>
-    </div>
-    <div class="bar" id="bar-connect">
-      <button type="button" class="bar-head" data-bar="connect"><span data-t="bar_connect_name"></span> <span class="bar-count" id="lane-state"></span> <span class="chev">▾</span></button>
-      <div class="bar-body hidden" id="body-connect">
+    <div class="bar-body hidden" id="body-connect">
         <p class="hint" data-t="connect_note"></p>
         <label class="fld"><span data-t="fld_addr"></span><input type="url" id="lane-base" autocomplete="off" spellcheck="false" placeholder="http://100.x.x.x:8791"></label>
         <label class="fld"><span data-t="fld_token"></span><input type="password" id="lane-token" autocomplete="off" spellcheck="false"></label>
@@ -188,10 +177,7 @@
         </div>
         <div id="outbox-list"></div>
       </div>
-    </div>
-    <div class="bar" id="bar-how">
-      <button type="button" class="bar-head" data-bar="how"><span data-t="bar_how_name"></span> <span class="chev">▾</span></button>
-      <div class="bar-body hidden" id="body-how">
+    <div class="bar-body hidden" id="body-how">
         <p id="how-diff"><span data-t="chip_fast"></span><i>·</i><span data-t="chip_stays"></span><i>·</i><span data-t="chip_voice"></span></p>
         <p data-t="brand_sub"></p>
         <div class="how-steps">
@@ -209,19 +195,30 @@
           <span data-t="pro_row"></span>
         </div>
       </div>
-    </div>
-  </section>
+  </div>
+
+  <!-- v1.5 BOTTOM TABS — ONE floating glass bar (icon + one word).
+       Auto-hides after ~4 s idle; the grab handle below recalls it. -->
+  <nav id="tabbar" aria-label="Panels">
+    <button type="button" class="tab" data-bar="send"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="22" y1="2" x2="11" y2="13"/><path d="M22 2 15 22l-4-9-9-4Z"/></svg><span class="tab-wd" data-t="tab_send"></span></button>
+    <button type="button" class="tab" data-bar="history"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span class="tab-wd" data-t="tab_history"></span></button>
+    <button type="button" class="tab" data-bar="held"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="1"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><span class="tab-wd" data-t="tab_held"></span><span class="tab-badge" id="held-count"></span></button>
+    <button type="button" class="tab" data-bar="connect"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="1"/><path d="M8 20h8M12 16v4"/></svg><span class="tab-wd" data-t="tab_connect"></span><span class="tab-badge" id="lane-state"></span></button>
+    <button type="button" class="tab" data-bar="how"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><line x1="12" y1="11" x2="12" y2="16"/><circle cx="12" cy="7.8" r="1.1" fill="currentColor" stroke="none"/></svg><span class="tab-wd" data-t="tab_how"></span></button>
+  </nav>
+  <button type="button" id="grab-handle" aria-label="Tabs"></button>
 </div>
 
-<!-- v1.4 SIDE DRAWER — the bars' panels open from the right edge;
-     openBar() moves the open bar's body in here, closeBars() parks it back -->
-<aside id="drawer" class="hidden" aria-label="Panel">
-  <div class="drawer-head">
-    <span id="drawer-title"></span>
-    <button type="button" id="drawer-close" aria-label="Close">✕</button>
-  </div>
-  <div id="drawer-body"></div>
-</aside>
+  <!-- v1.5 BOTTOM SHEET — panels open from the bottom, glass, <=58dvh,
+       the stage visible above. x, swipe-down and stage-tap close it. -->
+  <section id="bsheet" class="hidden" aria-label="Panel">
+    <div class="bsheet-grab" id="bsheet-grab" aria-hidden="true"></div>
+    <div class="bsheet-head">
+      <span id="bsheet-title"></span>
+      <button type="button" id="bsheet-close" aria-label="Close">✕</button>
+    </div>
+    <div id="bsheet-body"></div>
+  </section>
 
 <!-- ITEM ACTION SHEET -->
 <div id="sheet" class="sheet hidden" role="dialog" aria-modal="true">
@@ -252,7 +249,7 @@
 
 <script src="peerjs.min.js"></script>
 <script src="qrcode.min.js"></script>
-<script src="app.js?v=passa14"></script>
+<script src="app.js?v=passa15"></script>
 <input type="file" id="pick-send-fresh" multiple hidden>
 </body>
 </html>

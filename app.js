@@ -581,6 +581,9 @@ function startListening() {
   if (!Ctor) { setStatus(T("st_voice_no")); return false; }
   try { if (recog) { recog.stop(); } } catch { /* already stopped */ }
   recog = new Ctor();
+  recog._startedAt = Date.now(); /* v1.5: the tab bar's auto-hide
+     treats voice as active only while a session is fresh (see
+     barSuppressed) — a hung recog must not pin the bar forever */
   recog.lang = SPEECH_LANG[lang] || "en-US";
   recog.interimResults = false;
   recog.maxAlternatives = 1;
@@ -794,49 +797,113 @@ async function pushItem(it) {
   else { setStatus(fill("st_push_fail", { why: r.why || "" })); Delivery.failed(it.name, r.why || ""); }
 }
 
-/* ---------------- folded bars + the SIDE DRAWER ----------------
-   v1.1: THE HANGER is the stage itself — no hanger bar. The bars
-   are SEND · HISTORY · HELD · CONNECT · HOW, resting as slim
-   strips under the stage.
-   v1.4 SIDE-FOLD LAW: opening a bar no longer shrinks the stage
-   into a band. The bar's body MOVES into a drawer that slides
-   from the right edge; the stage stays untouched behind it.
-   ✕ closes, tapping the stage closes, one drawer at a time.
-   Closing parks the body back inside its own bar. */
+/* ---------------- bottom tabs + the BOTTOM SHEET ----------------
+   v1.1: THE HANGER is the stage itself — no hanger bar.
+   v1.5 BOTTOM-SHEET LAW (Rodrigo, 2026-12-26 16:33 — supersedes
+   the v1.4 side drawer, which is GONE): NO side drawers, nothing
+   enters from either edge. The five panels — SEND · HISTORY ·
+   HELD · CONNECT · HOW — rest as ONE floating glass tab bar at
+   the bottom (icon + ONE word) that AUTO-HIDES after ~4 s idle,
+   leaving only a slim grab handle; a tap on the handle or the
+   bottom edge recalls it. Opening a tab moves the panel's body
+   into a BOTTOM SHEET (glass, <=58dvh, the stage visible above
+   it). ✕ closes, swipe-down closes, tapping the stage closes,
+   one sheet at a time. Closing parks the body back in
+   #panel-park. RECEIPT RULE: while the delivery bar is visible
+   (any state) the sheet caps at 50dvh, so a pinned DELIVERED
+   receipt — or an in-flight send — is never covered. */
 const BAR_NAMES = ["send", "history", "held", "connect", "how"];
-let drawerBar = null; /* which bar's body currently lives in the drawer */
+let sheetBar = null; /* which panel's body currently lives in the sheet */
 function parkBarBody(name) {
-  const body = $("body-" + name), bar = $("bar-" + name);
-  if (body && bar && body.parentElement !== bar) bar.appendChild(body);
+  const body = $("body-" + name), park = $("panel-park");
+  if (body && park && body.parentElement !== park) park.appendChild(body);
   if (body) body.classList.add("hidden");
 }
+function syncSheetCap() {
+  const sheet = $("bsheet"), db = $("delivery-bar");
+  if (!sheet) return;
+  const showing = !!(db && !db.classList.contains("hidden"));
+  sheet.classList.toggle("with-receipt", showing);
+  /* the cap is MEASURED, not guessed: while the delivery bar
+     shows, the sheet's max-height is exactly the space below the
+     receipt (minus 8px of air) — the sheet can never reach it,
+     at any viewport, whatever the Line holds */
+  if (showing) {
+    const avail = window.innerHeight - db.getBoundingClientRect().bottom - 8;
+    const cap = Math.min(avail, Math.floor(window.innerHeight * 0.5));
+    sheet.style.maxHeight = Math.max(120, Math.floor(cap)) + "px";
+  } else {
+    sheet.style.maxHeight = "";
+  }
+}
 function openBar(name) {
-  const drawer = $("drawer"), slot = $("drawer-body");
-  if (!drawer || !slot) return;
-  if (drawerBar && drawerBar !== name) parkBarBody(drawerBar);
+  const sheet = $("bsheet"), slot = $("bsheet-body");
+  if (!sheet || !slot) return;
+  if (sheetBar && sheetBar !== name) parkBarBody(sheetBar);
   const body = $("body-" + name);
   if (body && body.parentElement !== slot) slot.appendChild(body);
   if (body) body.classList.remove("hidden");
-  drawerBar = name;
-  for (const b of BAR_NAMES) $("bar-" + b).classList.toggle("open", b === name);
-  $("drawer-title").textContent = T("bar_" + name + "_name");
-  drawer.classList.remove("hidden");
-  document.body.classList.add("drawer-open");
+  sheetBar = name;
+  document.querySelectorAll(".tab").forEach(t => t.classList.toggle("on", t.dataset.bar === name));
+  $("bsheet-title").textContent = T("bar_" + name + "_name");
+  sheet.classList.remove("hidden");
+  document.body.classList.add("sheet-open");
+  syncSheetCap();
+  pokeBar();
 }
 function closeBars() {
-  for (const b of BAR_NAMES) {
-    parkBarBody(b);
-    $("bar-" + b).classList.remove("open");
-  }
-  drawerBar = null;
-  const drawer = $("drawer");
-  if (drawer) drawer.classList.add("hidden");
-  document.body.classList.remove("drawer-open");
+  for (const b of BAR_NAMES) parkBarBody(b);
+  sheetBar = null;
+  document.querySelectorAll(".tab").forEach(t => t.classList.remove("on"));
+  const sheet = $("bsheet");
+  if (sheet) sheet.classList.add("hidden");
+  document.body.classList.remove("sheet-open");
+  pokeBar();
 }
 function toggleBar(name) {
-  const drawer = $("drawer");
-  if (drawerBar === name && drawer && !drawer.classList.contains("hidden")) closeBars();
+  const sheet = $("bsheet");
+  if (sheetBar === name && sheet && !sheet.classList.contains("hidden")) closeBars();
   else openBar(name);
+}
+
+/* ---------------- the tab bar's auto-hide ----------------
+   After BAR_IDLE_MS with no touch, the bar slides/fades away and
+   the stage owns 100% of the screen; the grab handle stays.
+   It NEVER hides while a sheet is open, while a send is in
+   flight (delivery bar in sending/waiting), while the keyboard
+   is up (a stage input/textarea holds focus), or while voice
+   listening is active. Any touch on the stage or the bar, and
+   the handle itself, resets the timer (pokeBar). */
+const BAR_IDLE_MS = 4000;
+let barIdleTimer = null;
+function barSuppressed() {
+  if (sheetBar) return true;
+  const db = $("delivery-bar");
+  if (db && !db.classList.contains("hidden")) {
+    try { const st = Delivery.state().state; if (st === "sending" || st === "waiting") return true; }
+    catch { /* Delivery not wired yet — nothing in flight */ }
+  }
+  const ae = document.activeElement;
+  if (ae && (ae.tagName === "INPUT" || ae.tagName === "TEXTAREA")) return true;
+  /* voice counts as active only while its session is FRESH
+     (20 s): a recognition that never ended is not a conversation,
+     and the bar must not stay pinned for it */
+  if (typeof recog !== "undefined" && recog && Date.now() - (recog._startedAt || 0) < 20000) return true;
+  return false;
+}
+function hideBar() {
+  if (barSuppressed()) { pokeBar(); return; }
+  const bar = $("tabbar");
+  if (bar) { bar.classList.add("bar-hidden"); bar.setAttribute("aria-hidden", "true"); }
+}
+function showBar() {
+  const bar = $("tabbar");
+  if (bar) { bar.classList.remove("bar-hidden"); bar.removeAttribute("aria-hidden"); }
+}
+function pokeBar() {
+  showBar();
+  clearTimeout(barIdleTimer);
+  barIdleTimer = setTimeout(hideBar, BAR_IDLE_MS);
 }
 
 /* ---------------- language / theme ---------------- */
@@ -910,9 +977,14 @@ function wire() {
   $("confirm-yes").addEventListener("click", async () => { closeConfirm(); await clearLine(); });
   $("confirm-no").addEventListener("click", () => closeConfirm());
   $("mic-chip").addEventListener("click", () => startListening());
-  document.querySelectorAll(".bar-head").forEach(h =>
+  document.querySelectorAll(".tab").forEach(h =>
     h.addEventListener("click", () => toggleBar(h.dataset.bar)));
-  /* side-fold law: tapping the stage itself folds the drawer away.
+  /* v1.5 auto-hide: any touch on the stage or the bar resets the
+     idle timer; the grab handle (and the bottom edge) recalls it */
+  $("stage").addEventListener("pointerdown", () => pokeBar());
+  $("tabbar").addEventListener("pointerdown", () => pokeBar());
+  $("grab-handle").addEventListener("click", () => pokeBar());
+  /* bottom-sheet law: tapping the stage itself closes the sheet.
      Interactive children (buttons, inputs, cards) never trigger it —
      and neither does the ring: the ring is the send button (v1.4). */
   $("stage").addEventListener("click", (e) => {
@@ -925,8 +997,17 @@ function wire() {
   $("drop-ring").addEventListener("keydown", (e) => {
     if (e.key === "Enter" || e.key === " ") { e.preventDefault(); oneTapSend(); }
   });
-  /* the drawer's own close: ✕, and Escape anywhere */
-  $("drawer-close").addEventListener("click", () => closeBars());
+  /* the sheet's own closes: ✕, a swipe-down on its grab/head, Escape */
+  $("bsheet-close").addEventListener("click", () => closeBars());
+  let swipeY = null;
+  const swipeStart = (e) => { swipeY = e.clientY; };
+  const swipeEnd = (e) => { if (swipeY !== null && e.clientY - swipeY > 48) closeBars(); swipeY = null; };
+  for (const zone of [$("bsheet-grab"), document.querySelector(".bsheet-head")]) {
+    if (!zone) continue;
+    zone.addEventListener("pointerdown", swipeStart);
+    zone.addEventListener("pointerup", swipeEnd);
+    zone.addEventListener("pointercancel", () => { swipeY = null; });
+  }
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeBars(); });
   /* sheet */
   $("sheet-close").addEventListener("click", closeSheet);
@@ -1815,8 +1896,10 @@ Object.assign(window.__passa, {
        proves it: DELIVERED gains the ORIGINAL line only when the
        transfer's hash verified; a lane that cannot check (the
        clipboard text-push) flips honestly UNVERIFIED.
-   Also in this build: the SIDE-FOLD drawer (openBar/closeBars
-   above) and batch-as-files SEND ALL.
+   Also in this build: batch-as-files SEND ALL. (The panels'
+   SIDE-FOLD drawer from this build was superseded by the v1.5
+   BOTTOM SHEET — see the tab-bar section above and the v1.5
+   block at the end of this file.)
    ============================================================ */
 Object.assign(STR.en, {
   ring_send: "TAP TO SEND",
@@ -2074,3 +2157,53 @@ Object.assign(window.__passa.delivery, {
   pushItem,
   beginBatch: Delivery.beginBatch, batchProgress: Delivery.batchProgress, batchDelivered: Delivery.batchDelivered,
 });
+
+/* ============================================================
+   v1.5 — BOTTOM SHEETS (Rodrigo's law change, 2026-12-26 16:33)
+   The v1.4 side drawer is REMOVED — nothing enters from either
+   edge. The five tabs live in ONE floating glass bar at the
+   bottom: icon + ONE word (the full panel names live on as the
+   sheets' titles). The bar auto-hides after ~4 s idle; the slim
+   grab handle stays at the bottom edge and recalls it. Panels
+   open as bottom sheets (glass, <=58dvh, stage visible above);
+   while the delivery bar shows, sheets cap at 50dvh so the
+   receipt is never covered. openBar/closeBars/toggleBar above
+   carry the sheet machinery; this block carries the one-word
+   tab labels, the receipt-cap sync, and the test hooks.
+   ============================================================ */
+Object.assign(STR.en, { tab_send: "SEND", tab_history: "HISTORY", tab_held: "HELD", tab_connect: "COMPUTER", tab_how: "HOW" });
+Object.assign(STR.es, { tab_send: "ENVIAR", tab_history: "HISTORIAL", tab_held: "RETENIDO", tab_connect: "COMPUTADORA", tab_how: "CÓMO" });
+Object.assign(STR.pt, { tab_send: "ENVIAR", tab_history: "HISTÓRICO", tab_held: "RETIDO", tab_connect: "COMPUTADOR", tab_how: "COMO" });
+
+/* a delivery flip while a sheet is open re-caps the sheet, so the
+   receipt stays visible above it (the receipt rule) */
+const _deliveryRenderV15 = Delivery.render;
+Delivery.render = function () { _deliveryRenderV15(); try { syncSheetCap(); } catch { /* stands */ } };
+/* a resize re-measures the receipt cap */
+window.addEventListener("resize", () => { try { syncSheetCap(); } catch { /* stands */ } });
+/* a language switch re-titles an open sheet in the new words */
+const _passaLangExtraV15 = passaLangExtra;
+passaLangExtra = function () {
+  _passaLangExtraV15();
+  try { if (sheetBar) $("bsheet-title").textContent = T("bar_" + sheetBar + "_name"); } catch { /* stands */ }
+};
+
+/* extend the test hooks: sheet state + bar hidden state */
+Object.assign(window.__passa, {
+  sheet: {
+    open: () => sheetBar,
+    el: () => $("bsheet"),
+    title: () => ($("bsheet-title") || {}).textContent || "",
+    bodyHas: (name) => { const s = $("bsheet-body"), b = $("body-" + name); return !!(s && b && s.contains(b) && !b.classList.contains("hidden")); },
+    parked: (name) => { const p = $("panel-park"), b = $("body-" + name); return !!(p && b && p.contains(b) && b.classList.contains("hidden")); },
+  },
+  tabbar: {
+    el: () => $("tabbar"),
+    hidden: () => $("tabbar").classList.contains("bar-hidden"),
+    poke: pokeBar, hideNow: hideBar, show: showBar,
+    suppressed: barSuppressed, idleMs: BAR_IDLE_MS,
+    handle: () => $("grab-handle"),
+  },
+});
+/* the bar starts visible; the idle clock starts now */
+try { pokeBar(); } catch { /* the bar stands visible */ }
