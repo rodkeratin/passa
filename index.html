@@ -7,10 +7,10 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="PASSA!">
 <title>PASSA! — share files by voice.</title>
-<link rel="manifest" href="manifest.json?v=passa121">
-<link rel="apple-touch-icon" href="apple-touch-icon.png?v=passa121">
-<link rel="icon" type="image/png" href="icon-192.png?v=passa121">
-<link rel="stylesheet" href="styles.css?v=passa121">
+<link rel="manifest" href="manifest.json?v=passa13">
+<link rel="apple-touch-icon" href="apple-touch-icon.png?v=passa13">
+<link rel="icon" type="image/png" href="icon-192.png?v=passa13">
+<link rel="stylesheet" href="styles.css?v=passa13">
 </head>
 <body>
 <div id="app">
@@ -35,7 +35,6 @@
         </svg>
         <div class="brand-txt">
           <span class="brand-name">PASSA!</span>
-          <span class="brand-sub">share files by voice.</span>
         </div>
       </div>
       <div class="top-actions">
@@ -48,20 +47,13 @@
       </div>
     </header>
 
-    <p id="diff-line" aria-label="What PASSA! does"><span data-t="chip_fast"></span><i>·</i><span data-t="chip_stays"></span><i>·</i><span data-t="chip_voice"></span></p>
-
-    <div id="stage-label">
-      <span class="sl-name" data-t="stage_hanger"></span>
-      <span class="sl-count" id="stage-count"></span>
-      <span class="sl-beam" data-t="stage_beam"></span>
+    <div id="beam-row">
+      <div id="line-wire" aria-hidden="true"></div>
+      <button type="button" id="clear-chip" data-t="clear_chip" disabled></button>
     </div>
-
-    <div id="line-wire" aria-hidden="true"></div>
     <div id="line-rail" role="list" aria-label="Items on the line"></div>
     <div id="line-empty">
-      <p class="beat"><span class="beat-n">1</span> <span data-t="beat_1"></span></p>
-      <p class="beat"><span class="beat-n">2</span> <span data-t="beat_2"></span></p>
-      <p class="beat"><span class="beat-n">3</span> <span data-t="beat_3"></span></p>
+      <p class="beat-one" data-t="beat_1"></p>
     </div>
 
     <!-- v1.2 DELIVERY BAR — the stage's receipt: sending / waiting / delivered / not delivered -->
@@ -103,10 +95,6 @@
         <circle cx="41" cy="61" r="2.8" style="fill:var(--holo)"/>
         <circle cx="88" cy="213" r="2.8" style="fill:var(--mag)"/>
       </svg>
-      <span class="hud hud-tl" aria-hidden="true">SECTOR 07</span>
-      <span class="hud hud-tr hud-mag" aria-hidden="true">LINK READY</span>
-      <span class="hud hud-bl" aria-hidden="true">RING · LIVE</span>
-      <span class="hud hud-br" aria-hidden="true">DROP ZONE</span>
       <div class="ring-core-label"><b data-t="ring_drop"></b><span data-t="ring_or"></span></div>
     </div>
 
@@ -123,10 +111,7 @@
         <button type="button" class="btn ghost" id="text-cancel"></button>
       </div>
     </div>
-    <div id="stage-actions">
-      <button type="button" class="btn ghost" id="mic-btn">◉ <span data-t="voice"></span></button>
-      <button type="button" class="btn danger-ghost" id="clear-btn"></button>
-    </div>
+    <button type="button" id="mic-chip" aria-label="Voice"><span aria-hidden="true">◉</span></button>
   </main>
 
   <!-- FOLDED BARS — just the name until tapped -->
@@ -201,6 +186,10 @@
     <div class="bar" id="bar-how">
       <button type="button" class="bar-head" data-bar="how"><span data-t="bar_how_name"></span> <span class="chev">▾</span></button>
       <div class="bar-body hidden" id="body-how">
+        <p id="how-diff"><span data-t="chip_fast"></span><i>·</i><span data-t="chip_stays"></span><i>·</i><span data-t="chip_voice"></span></p>
+        <p data-t="brand_sub"></p>
+        <p data-t="beat_2"></p>
+        <p data-t="beat_3"></p>
         <p data-t="how_1"></p>
         <p data-t="how_2"></p>
         <p data-t="how_3"></p>
@@ -244,7 +233,7 @@
 
 <script src="peerjs.min.js"></script>
 <script src="qrcode.min.js"></script>
-<script src="app.js?v=passa121"></script>
+<script src="app.js?v=passa13"></script>
 <input type="file" id="pick-send-fresh" multiple hidden>
 </body>
 </html>

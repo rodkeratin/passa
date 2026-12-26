@@ -18,6 +18,7 @@ const STR = {
     beat_2: "Send it to a computer, or share it out.",
     beat_3: "Done. It stays on the Line until you clear it.",
     voice: "Voice", clear: "CLEAR THE LINE",
+    brand_sub: "share files by voice.", clear_chip: "CLEAR",
     text_ph: "Type or paste text or a link…",
     hang_it: "Hang it", cancel: "Cancel",
     bar_history: "History", bar_held: "Held — looks secret", bar_connect: "Connect a computer", bar_how: "How PASSA! works",
@@ -72,6 +73,7 @@ const STR = {
     beat_2: "Envíalo a una computadora, o compártelo.",
     beat_3: "Listo. Se queda en la Línea hasta que la limpies.",
     voice: "Voz", clear: "LIMPIAR LA LÍNEA",
+    brand_sub: "comparte archivos por voz.", clear_chip: "LIMPIAR",
     text_ph: "Escribe o pega un texto o un enlace…",
     hang_it: "Colgarlo", cancel: "Cancelar",
     bar_history: "Historial", bar_held: "Retenido — parece secreto", bar_connect: "Conectar una computadora", bar_how: "Cómo funciona PASSA!",
@@ -126,6 +128,7 @@ const STR = {
     beat_2: "Envie para um computador, ou compartilhe.",
     beat_3: "Pronto. Fica na Linha até você limpar.",
     voice: "Voz", clear: "LIMPAR A LINHA",
+    brand_sub: "compartilhe arquivos por voz.", clear_chip: "LIMPAR",
     text_ph: "Digite ou cole um texto ou um link…",
     hang_it: "Pendurar", cancel: "Cancelar",
     bar_history: "Histórico", bar_held: "Retido — parece segredo", bar_connect: "Conectar um computador", bar_how: "Como o PASSA! funciona",
@@ -651,8 +654,7 @@ function renderLine() {
     rail.appendChild(b);
   }
   $("line-empty").style.display = S.items.length ? "none" : "";
-  const sc = $("stage-count"); if (sc) sc.textContent = S.items.length ? "— " + S.items.length : "";
-  $("clear-btn").disabled = !S.items.length;
+  $("clear-chip").disabled = !S.items.length;
 }
 function renderHeld() {
   const list = $("held-list");
@@ -818,7 +820,7 @@ function applyLang() {
   $("text-in").placeholder = T("text_ph");
   $("text-hang").textContent = T("hang_it");
   $("text-cancel").textContent = T("cancel");
-  $("clear-btn").textContent = T("clear");
+  $("mic-chip").setAttribute("aria-label", T("voice"));
   $("lane-save").textContent = T("save");
   $("lane-forget").textContent = T("forget");
   $("outbox-refresh").textContent = T("refresh");
@@ -877,10 +879,10 @@ function wire() {
     e.preventDefault();
     for (const f of (e.dataTransfer && e.dataTransfer.files) || []) await addFile(f);
   });
-  $("clear-btn").addEventListener("click", () => openConfirm());
+  $("clear-chip").addEventListener("click", () => openConfirm());
   $("confirm-yes").addEventListener("click", async () => { closeConfirm(); await clearLine(); });
   $("confirm-no").addEventListener("click", () => closeConfirm());
-  $("mic-btn").addEventListener("click", () => startListening());
+  $("mic-chip").addEventListener("click", () => startListening());
   document.querySelectorAll(".bar-head").forEach(h =>
     h.addEventListener("click", () => toggleBar(h.dataset.bar)));
   /* foldable law: tapping the stage itself folds the open panel away.
@@ -1442,7 +1444,10 @@ function wireSend() {
   $("recv-go").addEventListener("click", () => { if (sendUI.recv) sendUI.recv.accept(); });
   /* v1.1: the hanger bar is gone (the stage IS the Hanger) — its
      read-out lives on the voice chip + voice commands, its clear
-     on the stage's CLEAR THE LINE button. */
+     on the stage's CLEAR button.
+     v1.3 CLEAN: that clear is now the tiny CLEAR chip at the
+     beam's right end; voice is the round mic chip floating at
+     the stage's bottom-right corner. Same handlers, same flows. */
 }
 /* boot extras for SEND: label the hanger buttons, auto-join from a scanned QR */
 (function bootSend() {
