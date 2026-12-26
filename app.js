@@ -310,8 +310,10 @@ function fmtSize(n) {
   return (n / (1024 * 1024)).toFixed(1) + " MB";
 }
 function setStatus(msg) { const el = $("stage-status"); if (el) el.textContent = msg || ""; }
-async function logHistory(kind, label) {
-  const rec = { id: "h" + Date.now() + "-" + Math.random().toString(36).slice(2, 8), at: Date.now(), kind, label: label || "" };
+async function logHistory(kind, label, mark) {
+  /* v1.4: mark is the quality proof — "original" when the transfer's
+     hash verified end to end; absent when a lane cannot check */
+  const rec = { id: "h" + Date.now() + "-" + Math.random().toString(36).slice(2, 8), at: Date.now(), kind, label: label || "", mark: mark || "" };
   await store.put("history", rec);
   S.history.unshift(rec);
   S.history = S.history.slice(0, 200);
@@ -519,8 +521,10 @@ async function passaSend(item, hooks) {
     body: JSON.stringify({ tid }),
   }).catch(() => null);
   if (fin && fin.status === 200 && fin.json && fin.json.landed) {
-    await logHistory("send", file.name);
-    return { ok: true, tid, path: fin.json.path || fin.json.name || file.name };
+    /* the agent's finish IS its hash check: it accepted the bytes
+       against the sha256 sent at prepare — the send is ORIGINAL-verified */
+    await logHistory("send", file.name, "original");
+    return { ok: true, tid, path: fin.json.path || fin.json.name || file.name, verified: true };
   }
   return { ok: false, why: (fin && fin.json && fin.json.error) || ("HTTP " + (fin ? fin.status : "?")), tid };
 }
@@ -597,7 +601,7 @@ async function handleVoice(said) {
   if (r.action === "no" && confirmOpen) { closeConfirm(); return; }
   if (r.action === "clear-ask") { openConfirm(); return; }
   if (r.action === "readout") { speak(readoutText()); return; }
-  if (r.action === "send-this") { openBar("send"); preselectNewestSend(); return; }
+  if (r.action === "send-this") { await oneTapSend(); return; }
   if (r.action === "share-newest") {
     const it = S.items[0];
     if (it) await shareItem(it);
@@ -690,7 +694,8 @@ function renderHistory() {
     const row = document.createElement("div");
     row.className = "hist-row";
     const what = document.createElement("span");
-    what.textContent = T(keyFor[h.kind] || "hist_hang") + (h.label ? " — " + h.label : "");
+    what.textContent = T(keyFor[h.kind] || "hist_hang") + (h.label ? " — " + h.label : "")
+      + (h.mark === "original" ? " · " + T("hist_mark_original") : "");
     const when = document.createElement("span");
     when.className = "when"; when.textContent = new Date(h.at).toLocaleString();
     row.append(what, when);
@@ -782,34 +787,56 @@ async function pushItem(it) {
   if (!lane()) { setStatus(T("st_no_lane")); openBar("connect"); return; }
   const r = await passaPushText(it.text || "");
   /* the agent's landed answer IS the delivery proof for a text push —
-     the bar flips on it (no chunk progress: a push has no chunks) */
-  if (r.ok) { setStatus(T("st_pushed")); Delivery.delivered(it.name, "pc"); }
+     the bar flips on it (no chunk progress: a push has no chunks).
+     v1.4 honesty: a clipboard push carries NO hash check, so the
+     receipt flips UNVERIFIED — the ORIGINAL line must not claim it */
+  if (r.ok) { setStatus(T("st_pushed")); Delivery.delivered(it.name, "pc", false); }
   else { setStatus(fill("st_push_fail", { why: r.why || "" })); Delivery.failed(it.name, r.why || ""); }
 }
 
-/* ---------------- folded bars: one open at a time ----------------
+/* ---------------- folded bars + the SIDE DRAWER ----------------
    v1.1: THE HANGER is the stage itself — no hanger bar. The bars
-   are SEND · HISTORY · HELD · CONNECT · HOW. Opening one puts the
-   page in bar-open state: the stage shrinks (CSS) and the panel
-   lives in its own band below the stage, never over it. */
+   are SEND · HISTORY · HELD · CONNECT · HOW, resting as slim
+   strips under the stage.
+   v1.4 SIDE-FOLD LAW: opening a bar no longer shrinks the stage
+   into a band. The bar's body MOVES into a drawer that slides
+   from the right edge; the stage stays untouched behind it.
+   ✕ closes, tapping the stage closes, one drawer at a time.
+   Closing parks the body back inside its own bar. */
 const BAR_NAMES = ["send", "history", "held", "connect", "how"];
+let drawerBar = null; /* which bar's body currently lives in the drawer */
+function parkBarBody(name) {
+  const body = $("body-" + name), bar = $("bar-" + name);
+  if (body && bar && body.parentElement !== bar) bar.appendChild(body);
+  if (body) body.classList.add("hidden");
+}
 function openBar(name) {
-  for (const b of BAR_NAMES) {
-    $("body-" + b).classList.toggle("hidden", b !== name);
-    $("bar-" + b).classList.toggle("open", b === name);
-  }
-  document.body.classList.add("bar-open");
+  const drawer = $("drawer"), slot = $("drawer-body");
+  if (!drawer || !slot) return;
+  if (drawerBar && drawerBar !== name) parkBarBody(drawerBar);
+  const body = $("body-" + name);
+  if (body && body.parentElement !== slot) slot.appendChild(body);
+  if (body) body.classList.remove("hidden");
+  drawerBar = name;
+  for (const b of BAR_NAMES) $("bar-" + b).classList.toggle("open", b === name);
+  $("drawer-title").textContent = T("bar_" + name + "_name");
+  drawer.classList.remove("hidden");
+  document.body.classList.add("drawer-open");
 }
 function closeBars() {
   for (const b of BAR_NAMES) {
-    $("body-" + b).classList.add("hidden");
+    parkBarBody(b);
     $("bar-" + b).classList.remove("open");
   }
-  document.body.classList.remove("bar-open");
+  drawerBar = null;
+  const drawer = $("drawer");
+  if (drawer) drawer.classList.add("hidden");
+  document.body.classList.remove("drawer-open");
 }
 function toggleBar(name) {
-  const wasHidden = $("body-" + name).classList.contains("hidden");
-  if (wasHidden) openBar(name); else closeBars();
+  const drawer = $("drawer");
+  if (drawerBar === name && drawer && !drawer.classList.contains("hidden")) closeBars();
+  else openBar(name);
 }
 
 /* ---------------- language / theme ---------------- */
@@ -885,12 +912,22 @@ function wire() {
   $("mic-chip").addEventListener("click", () => startListening());
   document.querySelectorAll(".bar-head").forEach(h =>
     h.addEventListener("click", () => toggleBar(h.dataset.bar)));
-  /* foldable law: tapping the stage itself folds the open panel away.
-     Interactive children (buttons, inputs, cards) never trigger it. */
+  /* side-fold law: tapping the stage itself folds the drawer away.
+     Interactive children (buttons, inputs, cards) never trigger it —
+     and neither does the ring: the ring is the send button (v1.4). */
   $("stage").addEventListener("click", (e) => {
-    if (e.target.closest("button, input, textarea, select, a")) return;
+    if (e.target.closest("button, input, textarea, select, a, #drop-ring")) return;
     closeBars();
   });
+  /* v1.4: THE RING IS THE SEND BUTTON — one tap sends the newest
+     thing on the Line to the remembered destination */
+  $("drop-ring").addEventListener("click", () => { oneTapSend(); });
+  $("drop-ring").addEventListener("keydown", (e) => {
+    if (e.key === "Enter" || e.key === " ") { e.preventDefault(); oneTapSend(); }
+  });
+  /* the drawer's own close: ✕, and Escape anywhere */
+  $("drawer-close").addEventListener("click", () => closeBars());
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeBars(); });
   /* sheet */
   $("sheet-close").addEventListener("click", closeSheet);
   $("sheet-share").addEventListener("click", async () => { const it = S.items.find(x => x.id === S.sheetId); if (it) await shareItem(it); });
@@ -1098,16 +1135,25 @@ class SendSession {
   attach(link) {
     this.link = link;
     link.onData((d) => this._onData(d));
-    link.onOpen(() => {
-      this.state = "offered";
-      link.send({
-        t: "manifest",
-        items: this.items.map(i => ({ id: i.id, name: i.name, size: i.size, mime: i.mime, kind: i.kind })),
-        ua: (typeof navigator !== "undefined" && navigator.userAgent) || "",
-      });
-      if (this.hooks.onState) this.hooks.onState("offered");
-    });
+    link.onOpen(() => this._announce());
     link.onClose(() => { if (this.state !== "done") { this.state = "closed"; if (this.hooks.onState) this.hooks.onState("closed"); } });
+  }
+  /* v1.4: attach to a link that is ALREADY open (the remembered
+     pairing) — the open event will never fire again, so announce
+     the manifest by hand */
+  attachOpen(link) {
+    this.attach(link);
+    if (link && typeof link.isOpen === "function" && link.isOpen()) this._announce();
+  }
+  _announce() {
+    if (this.state !== "idle" || !this.link) return;
+    this.state = "offered";
+    this.link.send({
+      t: "manifest",
+      items: this.items.map(i => ({ id: i.id, name: i.name, size: i.size, mime: i.mime, kind: i.kind })),
+      ua: (typeof navigator !== "undefined" && navigator.userAgent) || "",
+    });
+    if (this.hooks.onState) this.hooks.onState("offered");
   }
   async _onData(d) {
     if (!d || typeof d !== "object" || d instanceof ArrayBuffer) return;
@@ -1146,7 +1192,10 @@ class SendSession {
     }
     this.state = "done";
     if (this.hooks.onState) this.hooks.onState("done");
-    try { await logHistory("send", this.items.map(i => i.name).join(", ")); } catch { /* history is a courtesy */ }
+    /* v1.4: batch sends log per item instead (with the ORIGINAL mark) */
+    if (!this.hooks.suppressLog) {
+      try { await logHistory("send", this.items.map(i => i.name).join(", ")); } catch { /* history is a courtesy */ }
+    }
   }
   close() { try { if (this.link) this.link.close(); } catch { /* stands */ } }
 }
@@ -1218,11 +1267,13 @@ function mockLinkPair() {
   function make() {
     return {
       _data: null, _open: null, _close: null, sentBinary: 0, sentControl: [],
+      _opened: false, closed: false,
       onData(cb) { this._data = cb; }, onOpen(cb) { this._open = cb; }, onClose(cb) { this._close = cb; },
+      isOpen() { return this._opened && !this.closed; },
       send(obj) { this.sentControl.push(obj); const p = this.peer; queueMicrotask(() => { if (p && p._data) p._data(obj); }); },
       sendBinary(buf) { this.sentBinary += buf.byteLength || 0; const p = this.peer; return Promise.resolve().then(() => { if (p && p._data) p._data(buf); }); },
-      open() { if (this._open) this._open(); if (this.peer && this.peer._open) this.peer._open(); },
-      close() { if (this._close) this._close(); if (this.peer && this.peer._close) this.peer._close(); },
+      open() { this._opened = true; if (this.peer) this.peer._opened = true; if (this._open) this._open(); if (this.peer && this.peer._open) this.peer._open(); },
+      close() { this.closed = true; if (this.peer) this.peer.closed = true; if (this._close) this._close(); if (this.peer && this.peer._close) this.peer._close(); },
     };
   }
   const a = make(), b = make();
@@ -1233,20 +1284,21 @@ function mockLinkPair() {
    for signaling ONLY — bytes never touch it) */
 function peerLink(conn) {
   const link = {
-    _data: null, _open: null, _close: null,
+    _data: null, _open: null, _close: null, dead: false,
     onData(cb) { this._data = cb; }, onOpen(cb) { this._open = cb; }, onClose(cb) { this._close = cb; },
+    isOpen() { return !!conn.open && !this.dead; },
     send(obj) { try { conn.send(obj); } catch { /* stands */ } },
     async sendBinary(buf) {
       const dc = conn.dataChannel;
       if (dc) { while (dc.bufferedAmount > 8 * 1024 * 1024) await sleep(40); }
       conn.send(buf);
     },
-    close() { try { conn.close(); } catch { /* stands */ } },
+    close() { this.dead = true; try { conn.close(); } catch { /* stands */ } },
   };
   conn.on("data", (d) => { if (link._data) link._data(d); });
   conn.on("open", () => { if (link._open) link._open(); });
-  conn.on("close", () => { if (link._close) link._close(); });
-  conn.on("error", () => { if (link._close) link._close(); });
+  conn.on("close", () => { link.dead = true; if (link._close) link._close(); });
+  conn.on("error", () => { link.dead = true; if (link._close) link._close(); });
   if (conn.open && link._open) { /* already open */ queueMicrotask(() => link._open && link._open()); }
   return link;
 }
@@ -1279,7 +1331,7 @@ Object.assign(STR.pt, {
   bar_how_name: "COMO O PASSA! FUNCIONA",
 });
 
-const sendUI = { session: null, peer: null, fresh: [], recv: null, recvPeer: null, picked: new Set() };
+const sendUI = { session: null, peer: null, fresh: [], recv: null, recvPeer: null, picked: new Set(), batch: null, ringSession: null };
 function sendDescriptorFromItem(it) {
   return { id: it.id, name: it.kind === "text" ? "passa-note.txt" : it.name, size: it.size, mime: it.mime || "", kind: it.kind, blob: itemBlob(it), text: it.kind === "text" ? it.text : undefined, displayName: it.name };
 }
@@ -1334,6 +1386,9 @@ function stopSend() {
   try { if (sendUI.session) sendUI.session.close(); } catch { /* stands */ }
   try { if (sendUI.peer) sendUI.peer.destroy(); } catch { /* stands */ }
   sendUI.session = null; sendUI.peer = null;
+  sendUI.batch = null;
+  /* killing the code kills the pairing — the destination is forgotten */
+  DestMem.clear();
   $("send-live").classList.add("hidden");
   $("send-create").classList.remove("hidden");
   setSendStatus("");
@@ -1346,13 +1401,23 @@ function createCode() {
   const peer = new Peer(SEND_PREFIX + code);
   sendUI.peer = peer;
   let sessionRef = null;
-  const dHooks = deliveryHooksFor(() => sessionRef, chosen);
+  let connLink = null; /* v1.4: the live link, remembered as the destination */
+  const batchMode = sendUI.batch;
+  const dHooks = batchMode
+    ? batchHooksFor(() => sessionRef, chosen)
+    : deliveryHooksFor(() => sessionRef, chosen);
   const session = new SendSession(chosen, {
+    suppressLog: !!batchMode,
     onState: (st) => {
       if (st === "offered") setSendStatus(T("send_waiting"));
-      if (st === "accepted") setSendStatus(T("send_connected"));
+      if (st === "accepted") {
+        setSendStatus(T("send_connected"));
+        /* v1.4: the pairing is REMEMBERED — while this page lives and
+           the link stays open, the ring can send here with no new code */
+        if (connLink) DestMem.setDevice(code, connLink);
+      }
       if (st === "done") setSendStatus(T("send_done"));
-      if (st === "closed") setSendStatus(T("send_failed"));
+      if (st === "closed") { setSendStatus(T("send_failed")); if (connLink) DestMem.forgetIf(connLink); }
       dHooks.onState(st);
     },
     onProgress: (it, pct) => { setSendStatus(fill("send_sending", { name: it.displayName || it.name, pct })); dHooks.onProgress(it, pct); },
@@ -1361,7 +1426,7 @@ function createCode() {
   });
   sessionRef = session;
   sendUI.session = session;
-  peer.on("connection", (conn) => { session.attach(peerLink(conn)); });
+  peer.on("connection", (conn) => { connLink = peerLink(conn); session.attach(connLink); });
   peer.on("error", () => setSendStatus(T("send_failed")));
   $("send-create").classList.add("hidden");
   $("send-live").classList.remove("hidden");
@@ -1429,9 +1494,11 @@ function joinCode(code) {
 function wireSend() {
   $("send-fresh").textContent = T("send_fresh");
   $("send-create-btn").textContent = T("send_create");
+  $("send-all-btn").textContent = T("send_all");
   $("send-stop").textContent = T("send_stop");
   $("recv-join").textContent = T("recv_join");
   $("recv-go").textContent = T("recv_go");
+  $("send-all-btn").addEventListener("click", () => { sendAllItems(); });
   $("send-fresh").addEventListener("click", () => $("pick-send-fresh").click());
   $("pick-send-fresh").addEventListener("change", async (e) => {
     for (const f of e.target.files) { const d = await sendDescriptorFromFile(f); sendUI.fresh.push(d); sendUI.picked.add("f:" + d.id + ":" + d.name); }
@@ -1483,6 +1550,7 @@ function passaLangExtra() {
   try {
     $("send-fresh").textContent = T("send_fresh");
     $("send-create-btn").textContent = T("send_create");
+    $("send-all-btn").textContent = T("send_all");
     $("send-stop").textContent = T("send_stop");
     $("recv-join").textContent = T("recv_join");
     $("recv-go").textContent = T("recv_go");
@@ -1558,7 +1626,12 @@ Object.assign(STR.pt, {
 });
 
 const Delivery = (() => {
-  const D = { state: "hidden", name: "", lane: "", pct: 0, reason: "", time: "", lastPulseAt: 0 };
+  /* v1.4: D.verified is the ORIGINAL proof — set true ONLY when the
+     transfer's hash was checked end to end (the agent's finish, or
+     the receiver's verified-ack). D.batchI/batchN/batchDone drive
+     the batch wording: SENDING · 2 of 5 · name · % → DELIVERED ✓
+     5 files — all original. */
+  const D = { state: "hidden", name: "", lane: "", pct: 0, reason: "", time: "", lastPulseAt: 0, verified: false, batchI: 0, batchN: 0, batchDone: 0 };
   function reducedMotion() {
     try { return !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches); }
     catch { return false; }
@@ -1582,7 +1655,7 @@ const Delivery = (() => {
     return true;
   }
   function render() {
-    const bar = $("delivery-bar"), nameEl = $("db-name"), factEl = $("db-fact"), close = $("db-close");
+    const bar = $("delivery-bar"), nameEl = $("db-name"), factEl = $("db-fact"), close = $("db-close"), subEl = $("db-sub");
     if (!bar || !nameEl || !factEl) return;
     if (D.state === "hidden") { bar.classList.add("hidden"); return; }
     bar.classList.remove("hidden");
@@ -1591,36 +1664,70 @@ const Delivery = (() => {
     /* two-part paint (v1.2.1): the name span is the only part that may
        truncate; the fact span — destination · time, the %, the waiting
        words, the failure reason — always shows in full */
-    if (D.state === "sending") { nameEl.textContent = fill("db_sending_name", { name: D.name }); factEl.textContent = fill("db_sending_fact", { pct: D.pct }); }
+    if (D.state === "sending") {
+      if (D.batchN > 0) { nameEl.textContent = fill("db_batch_name", { i: D.batchI, n: D.batchN, name: D.name }); factEl.textContent = fill("db_batch_fact", { pct: D.pct }); }
+      else { nameEl.textContent = fill("db_sending_name", { name: D.name }); factEl.textContent = fill("db_sending_fact", { pct: D.pct }); }
+    }
     else if (D.state === "waiting") { nameEl.textContent = fill("db_waiting_name", { name: D.name }); factEl.textContent = fill("db_waiting_fact", {}); }
-    else if (D.state === "delivered") { nameEl.textContent = fill("db_delivered_name", { name: D.name }); factEl.textContent = fill(D.lane === "pc" ? "db_delivered_fact_pc" : "db_delivered_fact_dev", { time: D.time }); }
+    else if (D.state === "delivered") {
+      if (D.batchDone > 0) { nameEl.textContent = fill("db_batch_done_name", { n: D.batchDone }); factEl.textContent = fill("db_batch_done_fact", { time: D.time }); }
+      else { nameEl.textContent = fill("db_delivered_name", { name: D.name }); factEl.textContent = fill(D.lane === "pc" ? "db_delivered_fact_pc" : "db_delivered_fact_dev", { time: D.time }); }
+    }
     else if (D.state === "failed") { nameEl.textContent = fill("db_failed_name", {}); factEl.textContent = fill("db_failed_fact", { reason: D.reason }); }
+    /* v1.4: the ORIGINAL line — a second slim line under the receipt,
+       shown ONLY on a delivered receipt: the proof when the hash
+       verified, the honest shrug when the lane could not check */
+    if (subEl) {
+      if (D.state === "delivered") {
+        subEl.textContent = D.verified ? T("db_original") : T("db_unverified");
+        subEl.classList.toggle("db-sub-unverified", !D.verified);
+        subEl.classList.remove("hidden");
+      } else {
+        subEl.textContent = "";
+        subEl.classList.add("hidden");
+      }
+    }
     if (close) {
       close.classList.toggle("hidden", !(D.state === "delivered" || D.state === "failed"));
       close.setAttribute("aria-label", T("db_dismiss"));
     }
   }
   return {
-    begin(name, lane) { D.state = "sending"; D.name = name || ""; D.lane = lane || ""; D.pct = 0; D.reason = ""; render(); },
+    begin(name, lane) { D.state = "sending"; D.name = name || ""; D.lane = lane || ""; D.pct = 0; D.reason = ""; D.verified = false; D.batchI = 0; D.batchN = 0; D.batchDone = 0; render(); },
+    beginBatch(n, name, lane) { D.state = "sending"; D.name = name || ""; D.lane = lane || ""; D.pct = 0; D.reason = ""; D.verified = false; D.batchI = 1; D.batchN = n || 0; D.batchDone = 0; render(); },
     progress(name, pct) {
       if (D.state !== "sending" && D.state !== "waiting") return;
       D.state = "sending"; if (name) D.name = name;
+      D.pct = Math.max(0, Math.min(100, pct | 0)); render();
+    },
+    batchProgress(i, n, name, pct) {
+      if (D.state === "delivered" || D.state === "failed" || D.state === "hidden") return;
+      D.state = "sending"; D.batchI = i || 1; if (n) D.batchN = n; if (name) D.name = name;
       D.pct = Math.max(0, Math.min(100, pct | 0)); render();
     },
     waiting(name) {
       if (D.state === "delivered" || D.state === "failed" || D.state === "hidden") return;
       D.state = "waiting"; if (name) D.name = name; render();
     },
-    delivered(name, lane) {
+    delivered(name, lane, verified) {
       D.state = "delivered"; if (name) D.name = name; if (lane) D.lane = lane;
+      D.verified = verified !== false;
       D.time = new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
       render(); pulse();
     },
-    failed(name, reason) { D.state = "failed"; if (name) D.name = name; D.reason = reason || ""; render(); },
+    batchDelivered(n, lane) {
+      D.state = "delivered"; if (lane) D.lane = lane; D.batchDone = n || 0; D.verified = true;
+      D.time = new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+      render(); pulse();
+    },
+    failed(name, reason) { D.state = "failed"; if (name) D.name = name; D.reason = reason || ""; D.batchDone = 0; render(); },
     dismiss() { D.state = "hidden"; render(); },
     render,
     state() {
-      return { state: D.state, name: D.name, lane: D.lane, pct: D.pct, reason: D.reason, time: D.time, lastPulseAt: D.lastPulseAt, text: ($("db-text") || {}).textContent || "" };
+      return { state: D.state, name: D.name, lane: D.lane, pct: D.pct, reason: D.reason, time: D.time, lastPulseAt: D.lastPulseAt,
+        verified: D.verified, batch: { i: D.batchI, n: D.batchN, done: D.batchDone },
+        sub: ($("db-sub") || {}).textContent || "",
+        text: ($("db-text") || {}).textContent || "" };
     },
   };
 })();
@@ -1688,4 +1795,282 @@ Object.assign(window.__passa, {
     dismiss: Delivery.dismiss, hooksFor: deliveryHooksFor, sendItem,
     el: () => $("delivery-bar"),
   },
+});
+
+/* ============================================================
+   v1.4 — ONE-TAP SEND + ORIGINAL, PIXEL FOR PIXEL
+   Two orders in one build:
+   (A) His steps, made law: 1) tap ADD, pick — it hangs.
+       2) tap THE RING (the middle button). 3) it flies to the
+       REMEMBERED destination and the bar says DELIVERED. The
+       remembered destination is the computer lane if connected,
+       else the last device paired this session — a pairing lives
+       while the sender page lives and its link stays open.
+       Voice "send this" follows the same rule.
+   (B) ORIGINAL: both lanes were audited end to end (see
+       DEPLOY-NOTES-passa-v14.md) — the file that travels is the
+       file that was picked: stored as the original Blob, sliced
+       raw into chunks, never re-encoded (there is no canvas, no
+       quality parameter, anywhere in this file). The receipt
+       proves it: DELIVERED gains the ORIGINAL line only when the
+       transfer's hash verified; a lane that cannot check (the
+       clipboard text-push) flips honestly UNVERIFIED.
+   Also in this build: the SIDE-FOLD drawer (openBar/closeBars
+   above) and batch-as-files SEND ALL.
+   ============================================================ */
+Object.assign(STR.en, {
+  ring_send: "TAP TO SEND",
+  ring_to_pc: "→ MY COMPUTER",
+  ring_to_dev: "→ LAST DEVICE",
+  send_all: "SEND ALL",
+  send_promise: "Sent as a file. Every pixel arrives.",
+  how_step_1: "1 — Tap ADD. Pick a photo, a video, a file. It hangs on the Line.",
+  how_step_2: "2 — Tap the ring in the middle.",
+  how_step_3: "3 — It flies to your computer, or to the other device. The bar says DELIVERED.",
+  db_original: "ORIGINAL — arrived identical, pixel for pixel",
+  db_unverified: "Arrived — original quality not verified",
+  db_batch_name: "SENDING · {i} of {n} · {name}",
+  db_batch_fact: " · {pct}%",
+  db_batch_done_name: "DELIVERED ✓ {n} files",
+  db_batch_done_fact: " — all original · {time}",
+  hist_mark_original: "ORIGINAL ✓",
+});
+Object.assign(STR.es, {
+  ring_send: "TOCA PARA ENVIAR",
+  ring_to_pc: "→ MI COMPUTADORA",
+  ring_to_dev: "→ ÚLTIMO DISPOSITIVO",
+  send_all: "ENVIAR TODO",
+  send_promise: "Se envía como archivo. Cada píxel llega.",
+  how_step_1: "1 — Toca AÑADIR. Elige una foto, un video, un archivo. Se cuelga en la Línea.",
+  how_step_2: "2 — Toca el anillo del centro.",
+  how_step_3: "3 — Vuela a tu computadora, o al otro dispositivo. La barra dice ENTREGADO.",
+  db_original: "ORIGINAL — llegó idéntico, píxel a píxel",
+  db_unverified: "Llegó — calidad original no verificada",
+  db_batch_name: "ENVIANDO · {i} de {n} · {name}",
+  db_batch_fact: " · {pct}%",
+  db_batch_done_name: "ENTREGADO ✓ {n} archivos",
+  db_batch_done_fact: " — todos originales · {time}",
+  hist_mark_original: "ORIGINAL ✓",
+});
+Object.assign(STR.pt, {
+  ring_send: "TOQUE PARA ENVIAR",
+  ring_to_pc: "→ MEU COMPUTADOR",
+  ring_to_dev: "→ ÚLTIMO APARELHO",
+  send_all: "ENVIAR TUDO",
+  send_promise: "Enviado como arquivo. Cada pixel chega.",
+  how_step_1: "1 — Toque em ADICIONAR. Escolha uma foto, um vídeo, um arquivo. Fica pendurado na Linha.",
+  how_step_2: "2 — Toque no anel do meio.",
+  how_step_3: "3 — Ele voa para o seu computador, ou para o outro aparelho. A barra diz ENTREGUE.",
+  db_original: "ORIGINAL — chegou idêntico, pixel a pixel",
+  db_unverified: "Chegou — qualidade original não verificada",
+  db_batch_name: "ENVIANDO · {i} de {n} · {name}",
+  db_batch_fact: " · {pct}%",
+  db_batch_done_name: "ENTREGUE ✓ {n} arquivos",
+  db_batch_done_fact: " — todos originais · {time}",
+  hist_mark_original: "ORIGINAL ✓",
+});
+
+/* ---------------- the remembered destination ---------------- */
+function linkAlive(link) {
+  if (!link) return false;
+  if (typeof link.isOpen === "function") { try { return link.isOpen(); } catch { return false; } }
+  return !link.dead && !link.closed;
+}
+const DestMem = {
+  device: null, /* { code, link } — session memory only, never stored */
+  setDevice(code, link) { this.device = { code, link }; try { renderRing(); } catch { /* stands */ } },
+  forgetIf(link) { if (this.device && this.device.link === link) { this.device = null; try { renderRing(); } catch { /* stands */ } } },
+  clear() { if (this.device) { this.device = null; try { renderRing(); } catch { /* stands */ } } },
+};
+function currentDestination() {
+  if (lane()) return { kind: "pc" };
+  const d = DestMem.device;
+  if (d && linkAlive(d.link)) return { kind: "device", code: d.code, link: d.link };
+  return { kind: "none" };
+}
+
+/* ---------------- the ring is the send button ----------------
+   Core words are STATE:
+   - nothing hanging            -> DROP IT HERE / OR CREATE A CODE
+                                   (tap opens SEND, as before)
+   - hanging + destination      -> TAP TO SEND / -> MY COMPUTER
+                                   or -> LAST DEVICE (tap sends the
+                                   most recently hung item)
+   - hanging, no destination    -> DROP IT HERE / OR CREATE A CODE
+                                   (tap opens SEND — the code flow) */
+function renderRing() {
+  const main = $("ring-main"), sub = $("ring-sub"), ring = $("drop-ring");
+  if (!main || !sub || !ring) return;
+  const dest = currentDestination();
+  let state, mainTxt, subTxt;
+  if (!S.items.length) { state = "empty"; mainTxt = T("ring_drop"); subTxt = T("ring_or"); }
+  else if (dest.kind !== "none") {
+    state = "send"; mainTxt = T("ring_send");
+    subTxt = dest.kind === "pc" ? T("ring_to_pc") : T("ring_to_dev");
+  } else { state = "hanging"; mainTxt = T("ring_drop"); subTxt = T("ring_or"); }
+  main.textContent = mainTxt;
+  sub.textContent = subTxt;
+  ring.dataset.state = state;
+  ring.setAttribute("aria-label", mainTxt + " " + subTxt);
+}
+async function oneTapSend() {
+  const it = S.items[0]; /* the Line is newest-first: the most recently hung */
+  if (!it) { openBar("send"); return { ok: false, why: "empty" }; }
+  const dest = currentDestination();
+  if (dest.kind === "none") { openBar("send"); preselectNewestSend(); return { ok: false, why: "no_destination" }; }
+  if (dest.kind === "pc") return sendItem(it);
+  return ringSendDevice(it, dest);
+}
+function ringSendDevice(it, dest) {
+  const live = sendUI.session;
+  if (live && (live.state === "offered" || live.state === "accepted" || live.state === "sending")) {
+    openBar("send");
+    return { ok: false, why: "busy" };
+  }
+  const desc = sendDescriptorFromItem(it);
+  const chosen = [desc];
+  let ref = null;
+  const hooks = deliveryHooksFor(() => ref, chosen);
+  const session = new SendSession(chosen, {
+    onState: (st) => { if (st === "closed") DestMem.forgetIf(dest.link); hooks.onState(st); },
+    onProgress: (i2, pct) => hooks.onProgress(i2, pct),
+    onResult: (id, ok) => hooks.onResult(id, ok),
+    onSkip: (i2, sel) => hooks.onSkip(i2, sel),
+  });
+  ref = session;
+  sendUI.ringSession = session;
+  session.attachOpen(dest.link);
+  return { ok: true, via: "device" };
+}
+
+/* ---------------- batch-as-files: SEND ALL ----------------
+   Every hanging item travels as its OWN file at original quality
+   — no album, no merge, no recompression — and each verified
+   arrival gets its own History story with the ORIGINAL mark.
+   The bar follows the batch: SENDING · i of n · name · % and
+   finally DELIVERED ✓ n files — all original. Lane order is the
+   destination rule: computer, else the remembered device, else
+   the code flow with everything pre-picked. */
+function batchHooksFor(getSession, chosen) {
+  const byId = {};
+  for (const d of chosen || []) byId[d.id] = d;
+  const skipped = new Set();
+  let begun = false, failed = false, deliveredDone = false;
+  const disp = (d) => (d && (d.displayName || d.name)) || "";
+  const total = (chosen || []).length;
+  function pendingItems() { return (chosen || []).filter(d => !skipped.has(d.id)); }
+  function maybeFinish() {
+    if (failed || deliveredDone) return;
+    const session = getSession();
+    if (!session || session.state !== "done") return;
+    const pending = pendingItems();
+    if (!pending.length) return;
+    if (pending.every(d => session.results[d.id] === true)) {
+      deliveredDone = true;
+      Delivery.batchDelivered(pending.length, "device");
+    } else {
+      const last = pending[pending.length - 1];
+      Delivery.batchProgress((chosen || []).indexOf(last) + 1, total, disp(last), 100);
+    }
+  }
+  return {
+    onState(st) {
+      if (st === "accepted" && !begun) { begun = true; Delivery.beginBatch(total, disp((chosen || [])[0]), "device"); }
+      if (st === "done") maybeFinish();
+      if (st === "closed" && begun && !failed && !deliveredDone) {
+        failed = true;
+        const p = pendingItems();
+        Delivery.failed(disp(p[p.length - 1] || (chosen || [])[0]), T("db_reason_closed"));
+      }
+    },
+    onProgress(it, pct) {
+      if (!begun) { begun = true; Delivery.beginBatch(total, disp(it), "device"); }
+      if (failed || deliveredDone) return;
+      const idx = (chosen || []).findIndex(d => d.id === (it && it.id)) + 1;
+      Delivery.batchProgress(idx || 1, total, disp(it), pct);
+    },
+    async onResult(id, ok) {
+      if (!ok) {
+        if (!failed && !deliveredDone) { failed = true; Delivery.failed(disp(byId[id]), T("db_reason_hash")); }
+        return;
+      }
+      try { await logHistory("send", disp(byId[id]), "original"); } catch { /* courtesy */ }
+      maybeFinish();
+    },
+    onSkip(it) { skipped.add(it && it.id); maybeFinish(); },
+  };
+}
+async function sendAllToComputer(items) {
+  const n = items.length;
+  Delivery.beginBatch(n, items[0].name, "pc");
+  for (let i = 0; i < n; i++) {
+    const it = items[i];
+    Delivery.batchProgress(i + 1, n, it.name, 0);
+    /* passaSend logs its own per-item History story, ORIGINAL-marked */
+    const r = await passaSend(it, { onProgress: (pct) => Delivery.batchProgress(i + 1, n, it.name, pct) });
+    if (!r.ok) { Delivery.failed(it.name, r.why || ""); return { ok: false, why: r.why || "", at: i + 1 }; }
+  }
+  Delivery.batchDelivered(n, "pc");
+  return { ok: true, via: "pc", n };
+}
+function sendAllToDevice(items, dest) {
+  const live = sendUI.session;
+  if (live && (live.state === "offered" || live.state === "accepted" || live.state === "sending")) {
+    openBar("send");
+    return { ok: false, why: "busy" };
+  }
+  const chosen = items.map(sendDescriptorFromItem);
+  let ref = null;
+  const hooks = batchHooksFor(() => ref, chosen);
+  const session = new SendSession(chosen, {
+    suppressLog: true,
+    onState: (st) => { if (st === "closed") DestMem.forgetIf(dest.link); hooks.onState(st); },
+    onProgress: (i2, pct) => hooks.onProgress(i2, pct),
+    onResult: (id, ok) => hooks.onResult(id, ok),
+    onSkip: (i2, sel) => hooks.onSkip(i2, sel),
+  });
+  ref = session;
+  sendUI.ringSession = session;
+  session.attachOpen(dest.link);
+  return { ok: true, via: "device", n: chosen.length };
+}
+async function sendAllItems() {
+  const items = S.items.slice();
+  if (!items.length) { setStatus(T("readout_empty")); return { ok: false, why: "empty" }; }
+  const dest = currentDestination();
+  if (dest.kind === "pc") return sendAllToComputer(items);
+  if (dest.kind === "device") return sendAllToDevice(items, dest);
+  sendUI.picked = new Set(items.map(i => "h:" + i.id));
+  sendUI.batch = { total: items.length };
+  renderSendPick();
+  openBar("send");
+  createCode();
+  return { ok: true, via: "code", n: items.length };
+}
+
+/* the ring repaints whenever the Line, the lane, or the words change */
+const _renderLineV14 = renderLine;
+renderLine = function () { _renderLineV14(); try { renderRing(); } catch { /* stands */ } };
+const _renderLaneV14 = renderLane;
+renderLane = function () { _renderLaneV14(); try { renderRing(); } catch { /* stands */ } };
+const _passaLangExtraV14 = passaLangExtra;
+passaLangExtra = function () { _passaLangExtraV14(); try { renderRing(); } catch { /* stands */ } };
+
+/* extend the test hooks */
+Object.assign(window.__passa, {
+  dest: {
+    current: currentDestination,
+    remember: (code, link) => DestMem.setDevice(code, link),
+    forget: () => DestMem.clear(),
+  },
+});
+Object.assign(window.__passa.ring, {
+  state: () => ({ dataset: ($("drop-ring") || {}).dataset ? $("drop-ring").dataset.state : "", main: ($("ring-main") || {}).textContent || "", sub: ($("ring-sub") || {}).textContent || "" }),
+  tap: () => oneTapSend(),
+  render: renderRing,
+});
+Object.assign(window.__passa.send, { sendAll: sendAllItems });
+Object.assign(window.__passa.delivery, {
+  pushItem,
+  beginBatch: Delivery.beginBatch, batchProgress: Delivery.batchProgress, batchDelivered: Delivery.batchDelivered,
 });

@@ -84,7 +84,9 @@ button { font: inherit; cursor: pointer; }
   padding: .8rem .9rem 4.4rem;
   transition: height .35s ease, min-height .35s ease;
 }
-body.bar-open #stage { flex: 0 0 auto; height: 40dvh; min-height: 0; }
+/* v1.4 SIDE-FOLD: opening a panel no longer shrinks the stage —
+   the panel arrives as a drawer from the right edge and the stage
+   keeps its full height behind it (body.drawer-open rules below) */
 #stage > *:not(.stage-cone):not(.stage-grid):not(.stage-scan) { position: relative; z-index: 3; }
 .stage-cone { position: absolute; left: 50%; top: -30px; width: 130%; max-width: 560px; height: 62%;
   transform: translateX(-50%); pointer-events: none; z-index: 0;
@@ -163,7 +165,6 @@ html[data-theme="day"] #line-wire { background: linear-gradient(90deg, transpare
 /* ---------- hanging items (holo plates) ---------- */
 #line-rail { display: flex; gap: .65rem; overflow-x: auto; overflow-y: hidden;
   padding: 20px .2rem .55rem; min-height: 122px; scrollbar-width: thin; }
-body.bar-open #line-rail { min-height: 0; padding-top: 14px; }
 .card-item { position: relative; flex: 0 0 auto; width: 118px; text-align: left; color: var(--ink);
   padding: .5rem; border: 1px solid var(--panel-brd);
   background: linear-gradient(165deg, rgba(120,225,255,.13), rgba(40,110,170,.06) 55%, rgba(120,225,255,.03));
@@ -177,19 +178,16 @@ html[data-theme="day"] .card-item { background: linear-gradient(165deg, rgba(255
   width: 7px; height: 7px; background: var(--bg); border: 1.5px solid var(--holo); box-shadow: 0 0 8px var(--holo); }
 .card-item img.thumb { width: 100%; height: 58px; object-fit: cover; display: block;
   clip-path: polygon(7px 0, 100% 0, 100% calc(100% - 7px), calc(100% - 7px) 100%, 0 100%, 0 7px); }
-body.bar-open .card-item img.thumb { height: 34px; }
 .card-item .ic { font-size: 1.7rem; line-height: 58px; text-align: center; display: block; }
-body.bar-open .card-item .ic { line-height: 34px; }
 .card-item .nm { font-size: .76rem; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-top: .3rem; }
 .card-item .mt { font-size: .66rem; color: var(--ink-2); letter-spacing: .08em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #line-empty { padding: .35rem .3rem; }
-body.bar-open #line-empty { display: none; }
 /* v1.3: the 3 beats became ONE line — and only while the Line is empty */
 .beat-one { margin: .3rem 0; color: var(--ink-2); font-size: .92rem; text-align: center; }
 
 /* ---------- THE DROP RING ---------- */
-#drop-ring { position: relative; width: min(236px, 60vw); aspect-ratio: 1; margin: auto auto 0; flex: 0 0 auto; }
-body.bar-open #drop-ring { width: 104px; }
+#drop-ring { position: relative; width: min(236px, 60vw); aspect-ratio: 1; margin: auto auto 0; flex: 0 0 auto; cursor: pointer; }
+#drop-ring:focus-visible { outline: 2px solid var(--holo); outline-offset: 4px; }
 #ring-svg { width: 100%; height: 100%; display: block; filter: drop-shadow(0 0 16px rgba(89,216,255,.35)); }
 html[data-theme="day"] #ring-svg { filter: drop-shadow(0 0 8px rgba(14,134,196,.3)); }
 .ring-layer-a { transform-box: fill-box; transform-origin: center; animation: ring-spin 46s linear infinite; }
@@ -212,8 +210,9 @@ html[data-theme="day"] #ring-svg { filter: drop-shadow(0 0 8px rgba(14,134,196,.
   text-shadow: 0 0 12px var(--holo), 0 0 30px rgba(89,216,255,.8); }
 html[data-theme="day"] .ring-core-label b { color: var(--ink); text-shadow: 0 0 10px rgba(255,255,255,.9); }
 .ring-core-label span { display: block; font-size: .52rem; letter-spacing: .24em; color: var(--ink); margin-top: 4px; opacity: .85; }
-body.bar-open .ring-core-label b { font-size: .55rem; }
-body.bar-open .ring-core-label span { display: none; }
+/* v1.4: in TAP TO SEND state the core words are the button's name —
+   the destination line sits under them in holo */
+#drop-ring[data-state="send"] .ring-core-label span { color: var(--holo-2); font-size: .58rem; opacity: 1; }
 /* v1.3: the ring's four HUD callouts are GONE — segments, rotation,
    breathing and the core words are all the ring says now. */
 
@@ -224,11 +223,17 @@ body.bar-open .ring-core-label span { display: none; }
    glow — the receipt, pinned), failed (magenta — never a fake
    green, pinned). Tapping it opens History; × dismisses the
    receipt (the log entry stays). */
-#delivery-bar { position: relative; display: flex; align-items: stretch; gap: 0; margin-top: .5rem;
+#delivery-bar { position: relative; display: flex; flex-direction: column; gap: 0; margin-top: .5rem;
   overflow: hidden; border: 1px solid var(--panel-brd);
   background: linear-gradient(100deg, var(--panel-2), var(--panel) 60%, var(--panel-2));
   box-shadow: inset 0 0 12px rgba(89,216,255,.06);
   clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px); }
+.db-row { display: flex; align-items: stretch; gap: 0; min-width: 0; }
+/* v1.4: the ORIGINAL line — the receipt's proof, one slim line
+   under the main row, delivered state only */
+#db-sub { margin: 0; padding: 0 .55rem .3rem 1.55rem; font-size: .68rem; font-weight: 700;
+  letter-spacing: .14em; color: var(--holo-2); }
+#db-sub.db-sub-unverified { color: var(--dim); letter-spacing: .06em; }
 #db-main { flex: 1 1 auto; display: flex; align-items: center; gap: .5rem; min-width: 0;
   background: transparent; border: 0; color: var(--ink); text-align: left;
   padding: .24rem .55rem; min-height: 30px; font-weight: 700; font-size: .76rem; letter-spacing: .05em; }
@@ -270,7 +275,6 @@ html[data-theme="day"] #delivery-bar.db-delivered #db-text { text-shadow: none; 
 /* ---------- stage status / pills / actions ---------- */
 .stage-status { min-height: 1.25rem; font-size: .9rem; color: var(--holo-2); font-weight: 600; margin: .35rem 0 .1rem; text-align: center; }
 html[data-theme="day"] .stage-status { color: var(--holo); }
-body.bar-open .stage-status { min-height: 0; margin: 0; font-size: .8rem; }
 #stage-pills { display: flex; gap: .5rem; flex-wrap: wrap; margin-top: .45rem; }
 .pill { flex: 1 1 30%; min-height: 50px; border: 1px solid var(--panel-brd);
   background: var(--panel); color: var(--ink); font-weight: 800; font-size: .86rem; letter-spacing: .12em;
@@ -327,6 +331,36 @@ html[data-theme="day"] .bar-body { background: rgba(255,255,255,.45); }
   opacity: .75; filter: grayscale(.4);
   clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px); }
 
+/* ---------- v1.4 SIDE DRAWER — panels open from the right edge ----------
+   The bars stay as slim resting strips under the stage; opening one
+   moves its body into this drawer. The stage is untouched behind it.
+   ✕ closes it, tapping the stage closes it, one at a time. */
+#drawer { position: fixed; top: 0; right: 0; bottom: 0; z-index: 30;
+  width: min(430px, 94vw);
+  padding-right: max(env(safe-area-inset-right), 0px);
+  background: linear-gradient(200deg, #06263f, #020f22);
+  border-left: 1px solid var(--panel-brd);
+  box-shadow: -18px 0 44px rgba(0,0,0,.5), 0 0 30px rgba(89,216,255,.18);
+  display: flex; flex-direction: column;
+  animation: drawer-in .28s ease-out; }
+html[data-theme="day"] #drawer { background: linear-gradient(200deg, #ffffff, #e2f2fb); }
+@keyframes drawer-in { from { transform: translateX(48px); opacity: .35; } to { transform: translateX(0); opacity: 1; } }
+.drawer-head { display: flex; align-items: center; gap: .6rem; flex: 0 0 auto;
+  padding: .8rem .95rem; border-bottom: 1px solid var(--panel-brd); }
+#drawer-title { font-weight: 800; font-size: .82rem; letter-spacing: .2em; text-transform: uppercase; color: var(--ink); }
+#drawer-close { margin-left: auto; width: 40px; height: 40px; flex: 0 0 40px;
+  border: 1px solid var(--panel-brd); background: var(--panel); color: var(--ink); font-size: 1rem; line-height: 1;
+  clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px); }
+#drawer-body { flex: 1 1 auto; overflow-y: auto; padding: .2rem 0 1rem; }
+#drawer-body .bar-body { border-top: 0; background: transparent; }
+
+/* ---------- v1.4: his three steps, big and simple, in How ---------- */
+.how-steps { margin: .5rem 0; }
+.how-steps p { font-size: 1.08rem; font-weight: 700; line-height: 1.5; margin: .45rem 0; color: var(--ink); }
+/* ---------- v1.4: the promise line — inside the SEND panel only ---------- */
+.promise-line { font-size: .95rem; font-weight: 700; color: var(--holo-2); margin: .45rem 0; letter-spacing: .03em; }
+html[data-theme="day"] .promise-line { color: var(--holo); }
+
 /* ---------- sheets ---------- */
 .sheet { position: fixed; inset: 0; z-index: 40; background: var(--sheet-bg);
   display: flex; align-items: flex-end; justify-content: center;
@@ -363,5 +397,6 @@ html[data-theme="day"] .send-code { text-shadow: none; }
   #drop-ring.pulse-once .ring-core-glow { animation: none !important; }
   #line-wire.beam-pulse { animation: none !important; }
   #delivery-bar.db-sending::before, #delivery-bar.db-waiting #db-dot { animation: none !important; }
+  #drawer { animation: none !important; }
   #stage { transition: none; }
 }

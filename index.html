@@ -7,10 +7,10 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="PASSA!">
 <title>PASSA! — share files by voice.</title>
-<link rel="manifest" href="manifest.json?v=passa13">
-<link rel="apple-touch-icon" href="apple-touch-icon.png?v=passa13">
-<link rel="icon" type="image/png" href="icon-192.png?v=passa13">
-<link rel="stylesheet" href="styles.css?v=passa13">
+<link rel="manifest" href="manifest.json?v=passa14">
+<link rel="apple-touch-icon" href="apple-touch-icon.png?v=passa14">
+<link rel="icon" type="image/png" href="icon-192.png?v=passa14">
+<link rel="stylesheet" href="styles.css?v=passa14">
 </head>
 <body>
 <div id="app">
@@ -56,14 +56,18 @@
       <p class="beat-one" data-t="beat_1"></p>
     </div>
 
-    <!-- v1.2 DELIVERY BAR — the stage's receipt: sending / waiting / delivered / not delivered -->
+    <!-- v1.2 DELIVERY BAR — the stage's receipt: sending / waiting / delivered / not delivered.
+         v1.4: a second slim line (#db-sub) carries the ORIGINAL proof under a delivered receipt -->
     <div id="delivery-bar" class="hidden" role="status">
-      <button type="button" id="db-main"><span id="db-dot" aria-hidden="true"></span><span id="db-text"><span id="db-name"></span><span id="db-fact"></span></span></button>
-      <button type="button" id="db-close" class="hidden" aria-label="Dismiss">×</button>
+      <div class="db-row">
+        <button type="button" id="db-main"><span id="db-dot" aria-hidden="true"></span><span id="db-text"><span id="db-name"></span><span id="db-fact"></span></span></button>
+        <button type="button" id="db-close" class="hidden" aria-label="Dismiss">×</button>
+      </div>
+      <p id="db-sub" class="hidden"></p>
     </div>
 
-    <!-- THE DROP RING — the stage's hero -->
-    <div id="drop-ring" aria-hidden="true">
+    <!-- THE DROP RING — the stage's hero, and (v1.4) THE SEND BUTTON -->
+    <div id="drop-ring" role="button" tabindex="0" aria-label="Send">
       <svg id="ring-svg" viewBox="0 0 240 240" fill="none">
         <defs>
           <radialGradient id="ringcore" cx="50%" cy="50%" r="50%">
@@ -95,7 +99,7 @@
         <circle cx="41" cy="61" r="2.8" style="fill:var(--holo)"/>
         <circle cx="88" cy="213" r="2.8" style="fill:var(--mag)"/>
       </svg>
-      <div class="ring-core-label"><b data-t="ring_drop"></b><span data-t="ring_or"></span></div>
+      <div class="ring-core-label"><b id="ring-main" data-t="ring_drop"></b><span id="ring-sub" data-t="ring_or"></span></div>
     </div>
 
     <p id="stage-status" class="stage-status" role="status" aria-live="polite"></p>
@@ -119,12 +123,14 @@
     <div class="bar" id="bar-send">
       <button type="button" class="bar-head" data-bar="send"><span data-t="bar_send_name"></span> <span class="chev">▾</span></button>
       <div class="bar-body hidden" id="body-send">
+        <p class="promise-line" data-t="send_promise"></p>
         <div id="send-create">
           <p class="hint" data-t="send_pick_note"></p>
           <div id="send-pick"></div>
           <div class="row-btns">
             <button type="button" class="btn ghost" id="send-fresh"></button>
             <button type="button" class="btn primary" id="send-create-btn"></button>
+            <button type="button" class="btn ghost" id="send-all-btn"></button>
           </div>
         </div>
         <div id="send-live" class="hidden">
@@ -188,8 +194,11 @@
       <div class="bar-body hidden" id="body-how">
         <p id="how-diff"><span data-t="chip_fast"></span><i>·</i><span data-t="chip_stays"></span><i>·</i><span data-t="chip_voice"></span></p>
         <p data-t="brand_sub"></p>
-        <p data-t="beat_2"></p>
-        <p data-t="beat_3"></p>
+        <div class="how-steps">
+          <p data-t="how_step_1"></p>
+          <p data-t="how_step_2"></p>
+          <p data-t="how_step_3"></p>
+        </div>
         <p data-t="how_1"></p>
         <p data-t="how_2"></p>
         <p data-t="how_3"></p>
@@ -203,6 +212,16 @@
     </div>
   </section>
 </div>
+
+<!-- v1.4 SIDE DRAWER — the bars' panels open from the right edge;
+     openBar() moves the open bar's body in here, closeBars() parks it back -->
+<aside id="drawer" class="hidden" aria-label="Panel">
+  <div class="drawer-head">
+    <span id="drawer-title"></span>
+    <button type="button" id="drawer-close" aria-label="Close">✕</button>
+  </div>
+  <div id="drawer-body"></div>
+</aside>
 
 <!-- ITEM ACTION SHEET -->
 <div id="sheet" class="sheet hidden" role="dialog" aria-modal="true">
@@ -233,7 +252,7 @@
 
 <script src="peerjs.min.js"></script>
 <script src="qrcode.min.js"></script>
-<script src="app.js?v=passa13"></script>
+<script src="app.js?v=passa14"></script>
 <input type="file" id="pick-send-fresh" multiple hidden>
 </body>
 </html>
