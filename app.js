@@ -646,7 +646,7 @@ function renderLine() {
     rail.appendChild(b);
   }
   $("line-empty").style.display = S.items.length ? "none" : "";
-  const hc = $("hanger-count"); if (hc) hc.textContent = S.items.length ? String(S.items.length) : "";
+  const sc = $("stage-count"); if (sc) sc.textContent = S.items.length ? "— " + S.items.length : "";
   $("clear-btn").disabled = !S.items.length;
 }
 function renderHeld() {
@@ -776,14 +776,25 @@ async function pushItem(it) {
   setStatus(r.ok ? T("st_pushed") : fill("st_push_fail", { why: r.why || "" }));
 }
 
-/* ---------------- folded bars: one open at a time ---------------- */
+/* ---------------- folded bars: one open at a time ----------------
+   v1.1: THE HANGER is the stage itself — no hanger bar. The bars
+   are SEND · HISTORY · HELD · CONNECT · HOW. Opening one puts the
+   page in bar-open state: the stage shrinks (CSS) and the panel
+   lives in its own band below the stage, never over it. */
+const BAR_NAMES = ["send", "history", "held", "connect", "how"];
 function openBar(name) {
-  for (const b of ["send", "hanger", "history", "held", "connect", "how"]) {
+  for (const b of BAR_NAMES) {
     $("body-" + b).classList.toggle("hidden", b !== name);
+    $("bar-" + b).classList.toggle("open", b === name);
   }
+  document.body.classList.add("bar-open");
 }
 function closeBars() {
-  for (const b of ["send", "hanger", "history", "held", "connect", "how"]) $("body-" + b).classList.add("hidden");
+  for (const b of BAR_NAMES) {
+    $("body-" + b).classList.add("hidden");
+    $("bar-" + b).classList.remove("open");
+  }
+  document.body.classList.remove("bar-open");
 }
 function toggleBar(name) {
   const wasHidden = $("body-" + name).classList.contains("hidden");
@@ -806,7 +817,7 @@ function applyLang() {
   if (typeof passaLangExtra === "function") passaLangExtra();
 }
 function applyTheme() {
-  const th = (() => { try { return localStorage.getItem("passa_theme") || "day"; } catch { return "day"; } })();
+  const th = (() => { try { return localStorage.getItem("passa_theme") || "night"; } catch { return "night"; } })();
   document.documentElement.dataset.theme = th;
   $("theme-btn").textContent = th === "night" ? "☀" : "☾";
 }
@@ -863,6 +874,12 @@ function wire() {
   $("mic-btn").addEventListener("click", () => startListening());
   document.querySelectorAll(".bar-head").forEach(h =>
     h.addEventListener("click", () => toggleBar(h.dataset.bar)));
+  /* foldable law: tapping the stage itself folds the open panel away.
+     Interactive children (buttons, inputs, cards) never trigger it. */
+  $("stage").addEventListener("click", (e) => {
+    if (e.target.closest("button, input, textarea, select, a")) return;
+    closeBars();
+  });
   /* sheet */
   $("sheet-close").addEventListener("click", closeSheet);
   $("sheet-share").addEventListener("click", async () => { const it = S.items.find(x => x.id === S.sheetId); if (it) await shareItem(it); });
@@ -1228,6 +1245,29 @@ Object.assign(STR.en, { hist_rejected: "Refused (arrived changed)" });
 Object.assign(STR.es, { hist_rejected: "Rechazado (llegó cambiado)" });
 Object.assign(STR.pt, { hist_rejected: "Recusado (chegou alterado)" });
 
+/* ---------------- v1.1 HOLO strings: short bar names + the stage ---------------- */
+Object.assign(STR.en, {
+  stage_hanger: "THE HANGER", stage_beam: "BEAM · ACTIVE",
+  ring_drop: "DROP IT HERE", ring_or: "OR CREATE A CODE",
+  bar_send_name: "SEND", bar_history_name: "HISTORY",
+  bar_held_name: "HELD — LOOKS SECRET", bar_connect_name: "CONNECT A COMPUTER",
+  bar_how_name: "HOW PASSA! WORKS",
+});
+Object.assign(STR.es, {
+  stage_hanger: "EL PERCHERO", stage_beam: "HAZ · ACTIVO",
+  ring_drop: "SUÉLTALO AQUÍ", ring_or: "O CREA UN CÓDIGO",
+  bar_send_name: "ENVIAR", bar_history_name: "HISTORIAL",
+  bar_held_name: "RETENIDO — PARECE SECRETO", bar_connect_name: "CONECTAR UNA COMPUTADORA",
+  bar_how_name: "CÓMO FUNCIONA PASSA!",
+});
+Object.assign(STR.pt, {
+  stage_hanger: "O CABIDE", stage_beam: "FEIXE · ATIVO",
+  ring_drop: "SOLTE AQUI", ring_or: "OU CRIE UM CÓDIGO",
+  bar_send_name: "ENVIAR", bar_history_name: "HISTÓRICO",
+  bar_held_name: "RETIDO — PARECE SEGREDO", bar_connect_name: "CONECTAR UM COMPUTADOR",
+  bar_how_name: "COMO O PASSA! FUNCIONA",
+});
+
 const sendUI = { session: null, peer: null, fresh: [], recv: null, recvPeer: null, picked: new Set() };
 function sendDescriptorFromItem(it) {
   return { id: it.id, name: it.kind === "text" ? "passa-note.txt" : it.name, size: it.size, mime: it.mime || "", kind: it.kind, blob: itemBlob(it), text: it.kind === "text" ? it.text : undefined, displayName: it.name };
@@ -1259,6 +1299,23 @@ function preselectNewestSend() {
   sendUI.picked = new Set();
   if (S.items.length) sendUI.picked.add("h:" + S.items[0].id);
   renderSendPick();
+}
+/* ---------------- THE DROP RING (v1.1 HOLO) ----------------
+   CSS does the motion: slow rotation + breathing. Creating a code
+   plays a one-shot UNFOLD (~900 ms). Reduced motion = no unfold,
+   no rotation (the CSS media query kills the animations too). */
+function unfoldRing() {
+  const ring = $("drop-ring");
+  if (!ring) return false;
+  try {
+    if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return false;
+  } catch { /* motion stands */ }
+  ring.classList.remove("unfolding");
+  void ring.offsetWidth; /* restart the one-shot */
+  ring.classList.add("unfolding");
+  clearTimeout(unfoldRing._t);
+  unfoldRing._t = setTimeout(() => ring.classList.remove("unfolding"), 950);
+  return true;
 }
 function setSendStatus(m) { const el = $("send-status"); if (el) el.textContent = m || ""; }
 function setRecvStatus(m) { const el = $("recv-status"); if (el) el.textContent = m || ""; }
@@ -1293,6 +1350,7 @@ function createCode() {
   peer.on("error", () => setSendStatus(T("send_failed")));
   $("send-create").classList.add("hidden");
   $("send-live").classList.remove("hidden");
+  unfoldRing(); /* the stage ring unfolds when a code is born */
   $("send-code").textContent = code;
   const qrBox = $("send-qr");
   qrBox.innerHTML = "";
@@ -1369,16 +1427,15 @@ function wireSend() {
   $("send-stop").addEventListener("click", () => stopSend());
   $("recv-join").addEventListener("click", () => joinCode($("recv-code").value.trim()));
   $("recv-go").addEventListener("click", () => { if (sendUI.recv) sendUI.recv.accept(); });
-  $("hanger-read").addEventListener("click", () => speak(readoutText()));
-  $("hanger-clear").addEventListener("click", () => openConfirm());
+  /* v1.1: the hanger bar is gone (the stage IS the Hanger) — its
+     read-out lives on the voice chip + voice commands, its clear
+     on the stage's CLEAR THE LINE button. */
 }
 /* boot extras for SEND: label the hanger buttons, auto-join from a scanned QR */
 (function bootSend() {
   const tryWire = () => {
     if (!$("send-fresh")) return;
     wireSend();
-    $("hanger-read").textContent = T("hanger_read");
-    $("hanger-clear").textContent = T("clear");
     renderSendPick();
     const code = codeFromLocation(location);
     if (code) {
@@ -1395,6 +1452,8 @@ const _renderLineOrig = renderLine;
 renderLine = function () { _renderLineOrig(); try { renderSendPick(); } catch { /* stands */ } };
 /* extend the test hooks */
 Object.assign(window.__passa, {
+  ring: { unfold: unfoldRing, el: () => $("drop-ring") },
+  bars: () => BAR_NAMES.slice(),
   send: {
     newCode, validCode, codeFromLocation, joinUrlFor, selectLane, isIOSUA,
     SendSession, ReceiveSession, mockLinkPair,
@@ -1409,7 +1468,5 @@ function passaLangExtra() {
     $("send-stop").textContent = T("send_stop");
     $("recv-join").textContent = T("recv_join");
     $("recv-go").textContent = T("recv_go");
-    $("hanger-read").textContent = T("hanger_read");
-    $("hanger-clear").textContent = T("clear");
   } catch { /* labels are a courtesy */ }
 }

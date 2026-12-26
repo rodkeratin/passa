@@ -1,41 +1,61 @@
 <!doctype html>
-<html lang="en" data-theme="day">
+<html lang="en" data-theme="night">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#5b21b6">
+<meta name="theme-color" content="#020a18">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="PASSA!">
 <title>PASSA! — share files by voice.</title>
-<link rel="manifest" href="manifest.json?v=passa1">
-<link rel="apple-touch-icon" href="apple-touch-icon.png?v=passa1">
-<link rel="icon" type="image/png" href="icon-192.png?v=passa1">
-<link rel="stylesheet" href="styles.css?v=passa1">
+<link rel="manifest" href="manifest.json?v=passa11">
+<link rel="apple-touch-icon" href="apple-touch-icon.png?v=passa11">
+<link rel="icon" type="image/png" href="icon-192.png?v=passa11">
+<link rel="stylesheet" href="styles.css?v=passa11">
 </head>
 <body>
 <div id="app">
-  <header id="topbar">
-    <div class="brand">
-      <span class="brand-name">PASSA!</span>
-      <span class="brand-sub">share files by voice.</span>
-    </div>
-    <div class="top-actions">
-      <div class="lang-switch" role="group" aria-label="Language">
-        <button type="button" data-lang="en">EN</button>
-        <button type="button" data-lang="es">ES</button>
-        <button type="button" data-lang="pt">PT</button>
-      </div>
-      <button type="button" id="theme-btn" class="icon-btn" aria-label="Day / night">☾</button>
-    </div>
-  </header>
-  <div id="diff-chips" aria-label="What PASSA! does">
-    <span class="chip" data-t="chip_fast"></span>
-    <span class="chip" data-t="chip_stays"></span>
-    <span class="chip" data-t="chip_voice"></span>
-  </div>
 
-  <!-- THE STAGE IS THE LINE -->
+  <!-- THE STAGE IS THE HANGER — one huge hologram stage -->
   <main id="stage" aria-label="The Line">
+    <div class="stage-cone" aria-hidden="true"></div>
+    <div class="stage-grid" aria-hidden="true"></div>
+    <div class="stage-scan" aria-hidden="true"></div>
+
+    <header id="topbar">
+      <div class="brand">
+        <svg id="brand-logo" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+          <circle cx="32" cy="32" r="28" style="stroke:var(--holo)" stroke-width="2.6" stroke-dasharray="38 14 22 14" transform="rotate(-38 32 32)" opacity=".95"/>
+          <circle cx="32" cy="32" r="21.5" style="stroke:var(--holo-2)" stroke-width="2.2" stroke-dasharray="30 12 46 12" transform="rotate(24 32 32)" opacity=".85"/>
+          <circle cx="32" cy="32" r="14.5" style="stroke:var(--holo)" stroke-width="2" stroke-dasharray="20 9 34 9" transform="rotate(118 32 32)" opacity=".9"/>
+          <circle cx="32" cy="32" r="6" style="fill:var(--core)"/>
+          <circle cx="32" cy="32" r="9.5" style="stroke:var(--holo-2)" stroke-width="1.4" opacity=".8"/>
+          <circle cx="57.8" cy="19.5" r="2.6" style="fill:var(--holo-2)"/>
+          <circle cx="9.5" cy="44.5" r="2.2" style="fill:var(--holo)"/>
+          <circle cx="47" cy="55.5" r="2.2" style="fill:var(--mag)"/>
+        </svg>
+        <div class="brand-txt">
+          <span class="brand-name">PASSA!</span>
+          <span class="brand-sub">share files by voice.</span>
+        </div>
+      </div>
+      <div class="top-actions">
+        <div class="lang-switch" role="group" aria-label="Language">
+          <button type="button" data-lang="en">EN</button>
+          <button type="button" data-lang="es">ES</button>
+          <button type="button" data-lang="pt">PT</button>
+        </div>
+        <button type="button" id="theme-btn" class="icon-btn" aria-label="Day / night">☀</button>
+      </div>
+    </header>
+
+    <p id="diff-line" aria-label="What PASSA! does"><span data-t="chip_fast"></span><i>·</i><span data-t="chip_stays"></span><i>·</i><span data-t="chip_voice"></span></p>
+
+    <div id="stage-label">
+      <span class="sl-name" data-t="stage_hanger"></span>
+      <span class="sl-count" id="stage-count"></span>
+      <span class="sl-beam" data-t="stage_beam"></span>
+    </div>
+
     <div id="line-wire" aria-hidden="true"></div>
     <div id="line-rail" role="list" aria-label="Items on the line"></div>
     <div id="line-empty">
@@ -43,11 +63,52 @@
       <p class="beat"><span class="beat-n">2</span> <span data-t="beat_2"></span></p>
       <p class="beat"><span class="beat-n">3</span> <span data-t="beat_3"></span></p>
     </div>
+
+    <!-- THE DROP RING — the stage's hero -->
+    <div id="drop-ring" aria-hidden="true">
+      <svg id="ring-svg" viewBox="0 0 240 240" fill="none">
+        <defs>
+          <radialGradient id="ringcore" cx="50%" cy="50%" r="50%">
+            <stop offset="0" stop-color="#ffffff" stop-opacity=".95"/>
+            <stop offset=".38" stop-color="#aef4ff" stop-opacity=".55"/>
+            <stop offset=".75" stop-color="#59d8ff" stop-opacity=".16"/>
+            <stop offset="1" stop-color="#59d8ff" stop-opacity="0"/>
+          </radialGradient>
+        </defs>
+        <circle cx="120" cy="120" r="115" style="stroke:var(--holo)" stroke-width="7" stroke-dasharray="1.6 18.44" opacity=".45"/>
+        <g class="ring-segs">
+          <path d="M 120 6 A 114 114 0 0 1 196 42" style="stroke:var(--holo-2)" stroke-width="2.4" opacity=".9"/>
+          <path d="M 226 96 A 108 108 0 0 1 218 158" style="stroke:var(--holo)" stroke-width="2.4" opacity=".75" transform="translate(5 -3)"/>
+          <path d="M 34 190 A 112 112 0 0 1 22 118" style="stroke:var(--holo)" stroke-width="2.4" opacity=".7" transform="translate(-4 4)"/>
+        </g>
+        <g class="ring-layer-a">
+          <circle cx="120" cy="120" r="103" style="stroke:var(--holo)" stroke-width="3" stroke-dasharray="196 62 96 293" transform="rotate(-32 120 120)" opacity=".95"/>
+          <circle cx="120" cy="120" r="85" style="stroke:var(--holo)" stroke-width="2.2" stroke-dasharray="64 26 64 26 64 290" transform="rotate(168 120 120)" opacity=".85"/>
+          <circle cx="120" cy="120" r="85" style="stroke:var(--mag)" stroke-width="3.4" stroke-dasharray="46 488" transform="rotate(-96 120 120)"/>
+        </g>
+        <g class="ring-layer-b">
+          <circle cx="120" cy="120" r="94" style="stroke:var(--holo-2)" stroke-width="5" stroke-dasharray="128 44 218 200" transform="rotate(64 120 120)" opacity=".9"/>
+          <circle cx="120" cy="120" r="72" style="stroke:var(--holo-2)" stroke-width="1.6" stroke-dasharray="4 8" opacity=".7"/>
+          <circle cx="120" cy="120" r="63" style="stroke:var(--holo)" stroke-width="1.4" stroke-dasharray="88 40 150 118" transform="rotate(12 120 120)" opacity=".8"/>
+        </g>
+        <circle class="ring-core-glow" cx="120" cy="120" r="52" fill="url(#ringcore)"/>
+        <circle cx="120" cy="120" r="52" style="stroke:var(--holo-2)" stroke-width="1.6" opacity=".9"/>
+        <circle cx="223" cy="120" r="3.4" style="fill:var(--holo-2)"/>
+        <circle cx="41" cy="61" r="2.8" style="fill:var(--holo)"/>
+        <circle cx="88" cy="213" r="2.8" style="fill:var(--mag)"/>
+      </svg>
+      <span class="hud hud-tl" aria-hidden="true">SECTOR 07</span>
+      <span class="hud hud-tr hud-mag" aria-hidden="true">LINK READY</span>
+      <span class="hud hud-bl" aria-hidden="true">RING · LIVE</span>
+      <span class="hud hud-br" aria-hidden="true">DROP ZONE</span>
+      <div class="ring-core-label"><b data-t="ring_drop"></b><span data-t="ring_or"></span></div>
+    </div>
+
     <p id="stage-status" class="stage-status" role="status" aria-live="polite"></p>
     <div id="stage-pills">
-      <button type="button" class="pill" id="pill-photo">📷 <span data-t="add_photo"></span></button>
-      <button type="button" class="pill" id="pill-file">📎 <span data-t="add_file"></span></button>
-      <button type="button" class="pill" id="pill-text">✎ <span data-t="add_text"></span></button>
+      <button type="button" class="pill" id="pill-photo"><span data-t="add_photo"></span></button>
+      <button type="button" class="pill" id="pill-file"><span data-t="add_file"></span></button>
+      <button type="button" class="pill" id="pill-text"><span data-t="add_text"></span></button>
     </div>
     <div id="text-box" class="hidden">
       <textarea id="text-in" rows="3"></textarea>
@@ -57,15 +118,15 @@
       </div>
     </div>
     <div id="stage-actions">
-      <button type="button" class="btn ghost" id="mic-btn">🎙 <span data-t="voice"></span></button>
+      <button type="button" class="btn ghost" id="mic-btn">◉ <span data-t="voice"></span></button>
       <button type="button" class="btn danger-ghost" id="clear-btn"></button>
     </div>
   </main>
 
-  <!-- FOLDED BARS -->
-    <section id="bars">
-    <div class="bar hero" id="bar-send">
-      <button type="button" class="bar-head" data-bar="send">➤ <span data-t="bar_send"></span> <span class="chev">▾</span></button>
+  <!-- FOLDED BARS — just the name until tapped -->
+  <section id="bars">
+    <div class="bar" id="bar-send">
+      <button type="button" class="bar-head" data-bar="send"><span data-t="bar_send_name"></span> <span class="chev">▾</span></button>
       <div class="bar-body hidden" id="body-send">
         <div id="send-create">
           <p class="hint" data-t="send_pick_note"></p>
@@ -101,30 +162,20 @@
         </div>
       </div>
     </div>
-    <div class="bar hero" id="bar-hanger">
-      <button type="button" class="bar-head" data-bar="hanger">🧷 <span data-t="bar_hanger"></span> <span class="bar-count" id="hanger-count"></span> <span class="chev">▾</span></button>
-      <div class="bar-body hidden" id="body-hanger">
-        <p class="hint" data-t="hanger_note"></p>
-        <div class="row-btns">
-          <button type="button" class="btn ghost" id="hanger-read"></button>
-          <button type="button" class="btn danger-ghost" id="hanger-clear"></button>
-        </div>
-      </div>
-    </div>
 
     <div class="bar" id="bar-history">
-      <button type="button" class="bar-head" data-bar="history">🕘 <span data-t="bar_history"></span> <span class="chev">▾</span></button>
+      <button type="button" class="bar-head" data-bar="history"><span data-t="bar_history_name"></span> <span class="chev">▾</span></button>
       <div class="bar-body hidden" id="body-history"><div id="history-list"></div></div>
     </div>
     <div class="bar" id="bar-held">
-      <button type="button" class="bar-head" data-bar="held">🔒 <span data-t="bar_held"></span> <span class="bar-count" id="held-count"></span> <span class="chev">▾</span></button>
+      <button type="button" class="bar-head" data-bar="held"><span data-t="bar_held_name"></span> <span class="bar-count" id="held-count"></span> <span class="chev">▾</span></button>
       <div class="bar-body hidden" id="body-held">
         <p class="hint" data-t="held_note"></p>
         <div id="held-list"></div>
       </div>
     </div>
     <div class="bar" id="bar-connect">
-      <button type="button" class="bar-head" data-bar="connect">🖥 <span data-t="bar_connect"></span> <span class="bar-count" id="lane-state"></span> <span class="chev">▾</span></button>
+      <button type="button" class="bar-head" data-bar="connect"><span data-t="bar_connect_name"></span> <span class="bar-count" id="lane-state"></span> <span class="chev">▾</span></button>
       <div class="bar-body hidden" id="body-connect">
         <p class="hint" data-t="connect_note"></p>
         <label class="fld"><span data-t="fld_addr"></span><input type="url" id="lane-base" autocomplete="off" spellcheck="false" placeholder="http://100.x.x.x:8791"></label>
@@ -142,7 +193,7 @@
       </div>
     </div>
     <div class="bar" id="bar-how">
-      <button type="button" class="bar-head" data-bar="how">? <span data-t="bar_how"></span> <span class="chev">▾</span></button>
+      <button type="button" class="bar-head" data-bar="how"><span data-t="bar_how_name"></span> <span class="chev">▾</span></button>
       <div class="bar-body hidden" id="body-how">
         <p data-t="how_1"></p>
         <p data-t="how_2"></p>
@@ -187,7 +238,7 @@
 
 <script src="peerjs.min.js"></script>
 <script src="qrcode.min.js"></script>
-<script src="app.js?v=passa1"></script>
+<script src="app.js?v=passa11"></script>
 <input type="file" id="pick-send-fresh" multiple hidden>
 </body>
 </html>
