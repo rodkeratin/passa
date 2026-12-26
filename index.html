@@ -7,10 +7,10 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="PASSA!">
 <title>PASSA! — share files by voice.</title>
-<link rel="manifest" href="manifest.json?v=passa11">
-<link rel="apple-touch-icon" href="apple-touch-icon.png?v=passa11">
-<link rel="icon" type="image/png" href="icon-192.png?v=passa11">
-<link rel="stylesheet" href="styles.css?v=passa11">
+<link rel="manifest" href="manifest.json?v=passa12">
+<link rel="apple-touch-icon" href="apple-touch-icon.png?v=passa12">
+<link rel="icon" type="image/png" href="icon-192.png?v=passa12">
+<link rel="stylesheet" href="styles.css?v=passa12">
 </head>
 <body>
 <div id="app">
@@ -62,6 +62,12 @@
       <p class="beat"><span class="beat-n">1</span> <span data-t="beat_1"></span></p>
       <p class="beat"><span class="beat-n">2</span> <span data-t="beat_2"></span></p>
       <p class="beat"><span class="beat-n">3</span> <span data-t="beat_3"></span></p>
+    </div>
+
+    <!-- v1.2 DELIVERY BAR — the stage's receipt: sending / waiting / delivered / not delivered -->
+    <div id="delivery-bar" class="hidden" role="status">
+      <button type="button" id="db-main"><span id="db-dot" aria-hidden="true"></span><span id="db-text"></span></button>
+      <button type="button" id="db-close" class="hidden" aria-label="Dismiss">×</button>
     </div>
 
     <!-- THE DROP RING — the stage's hero -->
@@ -238,7 +244,7 @@
 
 <script src="peerjs.min.js"></script>
 <script src="qrcode.min.js"></script>
-<script src="app.js?v=passa11"></script>
+<script src="app.js?v=passa12"></script>
 <input type="file" id="pick-send-fresh" multiple hidden>
 </body>
 </html>

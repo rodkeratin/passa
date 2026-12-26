@@ -474,7 +474,7 @@ async function passaFetchJson(path, opts) {
   return { status: r.status, json: j };
 }
 function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
-async function passaSend(item) {
+async function passaSend(item, hooks) {
   const l = lane();
   if (!l) return { ok: false, why: "no_lane" };
   const file = itemFile(item);
@@ -505,6 +505,11 @@ async function passaSend(item) {
       if (!done) await sleep(400 * (attempt + 1));
     }
     if (!done) return { ok: false, why: lastErr, tid };
+    /* v1.2: real chunk progress for the delivery bar — the agent's
+       own received counter, never simulated */
+    if (hooks && hooks.onProgress) {
+      try { hooks.onProgress(Math.round(100 * received / Math.max(1, file.size))); } catch { /* courtesy */ }
+    }
   }
   const fin = await passaFetchJson("/passa/finish", {
     method: "POST", headers: { "Content-Type": "application/json" },
@@ -765,15 +770,19 @@ async function copyItem(it) {
 async function sendItem(it) {
   if (!lane()) { setStatus(T("st_no_lane")); openBar("connect"); return { ok: false, why: "no_lane" }; }
   setStatus(fill("st_sending", { name: it.name }));
-  const r = await passaSend(it);
-  if (r.ok) setStatus(fill("st_landed", { path: r.path || it.name }));
-  else setStatus(fill("st_send_fail", { why: r.why || "" }));
+  Delivery.begin(it.name, "pc");
+  const r = await passaSend(it, { onProgress: (pct) => Delivery.progress(it.name, pct) });
+  if (r.ok) { setStatus(fill("st_landed", { path: r.path || it.name })); Delivery.delivered(it.name, "pc"); }
+  else { setStatus(fill("st_send_fail", { why: r.why || "" })); Delivery.failed(it.name, r.why || ""); }
   return r;
 }
 async function pushItem(it) {
   if (!lane()) { setStatus(T("st_no_lane")); openBar("connect"); return; }
   const r = await passaPushText(it.text || "");
-  setStatus(r.ok ? T("st_pushed") : fill("st_push_fail", { why: r.why || "" }));
+  /* the agent's landed answer IS the delivery proof for a text push —
+     the bar flips on it (no chunk progress: a push has no chunks) */
+  if (r.ok) { setStatus(T("st_pushed")); Delivery.delivered(it.name, "pc"); }
+  else { setStatus(fill("st_push_fail", { why: r.why || "" })); Delivery.failed(it.name, r.why || ""); }
 }
 
 /* ---------------- folded bars: one open at a time ----------------
@@ -1334,17 +1343,21 @@ function createCode() {
   const code = newCode();
   const peer = new Peer(SEND_PREFIX + code);
   sendUI.peer = peer;
+  let sessionRef = null;
+  const dHooks = deliveryHooksFor(() => sessionRef, chosen);
   const session = new SendSession(chosen, {
     onState: (st) => {
       if (st === "offered") setSendStatus(T("send_waiting"));
       if (st === "accepted") setSendStatus(T("send_connected"));
       if (st === "done") setSendStatus(T("send_done"));
       if (st === "closed") setSendStatus(T("send_failed"));
+      dHooks.onState(st);
     },
-    onProgress: (it, pct) => setSendStatus(fill("send_sending", { name: it.displayName || it.name, pct })),
-    onResult: (id, ok) => { if (ok) { const it = chosen.find(x => x.id === id); if (it) setSendStatus(fill("send_sent", { name: it.displayName || it.name })); } },
-    onSkip: (it, sel) => { if (sel.reason === "too-big-direct") setSendStatus(T("lane_too_big")); },
+    onProgress: (it, pct) => { setSendStatus(fill("send_sending", { name: it.displayName || it.name, pct })); dHooks.onProgress(it, pct); },
+    onResult: (id, ok) => { if (ok) { const it = chosen.find(x => x.id === id); if (it) setSendStatus(fill("send_sent", { name: it.displayName || it.name })); } dHooks.onResult(id, ok); },
+    onSkip: (it, sel) => { if (sel.reason === "too-big-direct") setSendStatus(T("lane_too_big")); dHooks.onSkip(it, sel); },
   });
+  sessionRef = session;
   sendUI.session = session;
   peer.on("connection", (conn) => { session.attach(peerLink(conn)); });
   peer.on("error", () => setSendStatus(T("send_failed")));
@@ -1470,3 +1483,187 @@ function passaLangExtra() {
     $("recv-go").textContent = T("recv_go");
   } catch { /* labels are a courtesy */ }
 }
+
+/* ============================================================
+   v1.2 — THE DELIVERY BAR
+   One slim band on the stage, in flow between the Line and the
+   pills. It is the delivery receipt for BOTH send lanes, and it
+   only ever flips on proof:
+   - computer lane: DELIVERED only on the agent's /passa/finish
+     success response (bytes on the computer, hash-checked by
+     the agent flow — passaSend returns ok only then).
+   - device lane: DELIVERED only on the receiver's verified-ack.
+     That ack ALREADY EXISTS in the v1 protocol: after its
+     SHA-256 check the receiver sends {t:"result", id, ok} back
+     over the data channel, pass or fail, and SendSession
+     surfaces it as hooks.onResult. The bar consumes that hook —
+     no protocol change. Bytes gone but no ack yet = the honest
+     in-between: SENT · WAITING FOR THE OTHER SIDE TO CONFIRM.
+     An ack with ok=false (the copy didn't check out) = NOT
+     DELIVERED, in magenta — never a fake green.
+   Progress is the lanes' real chunk counters (passaSend's
+   agent-reported received / SendSession's byte counter).
+   The receipt pins until the next send replaces it or × is
+   tapped; dismissing never touches the History log. Tapping
+   the bar opens History — the receipt is the door to the log.
+   ============================================================ */
+Object.assign(STR.en, {
+  db_sending: "SENDING · {name} · {pct}%",
+  db_waiting: "SENT · {name} · WAITING FOR THE OTHER SIDE TO CONFIRM",
+  db_delivered_pc: "DELIVERED ✓ {name} — on your computer · {time}",
+  db_delivered_dev: "DELIVERED ✓ {name} — reached the other device · {time}",
+  db_failed: "NOT DELIVERED — {reason}",
+  db_reason_hash: "the other side's copy didn't check out",
+  db_reason_closed: "the connection closed before the other side confirmed",
+  db_dismiss: "Dismiss",
+});
+Object.assign(STR.es, {
+  db_sending: "ENVIANDO · {name} · {pct}%",
+  db_waiting: "ENVIADO · {name} · ESPERANDO QUE EL OTRO LADO CONFIRME",
+  db_delivered_pc: "ENTREGADO ✓ {name} — en tu computadora · {time}",
+  db_delivered_dev: "ENTREGADO ✓ {name} — llegó al otro dispositivo · {time}",
+  db_failed: "NO ENTREGADO — {reason}",
+  db_reason_hash: "la copia del otro lado no coincidió",
+  db_reason_closed: "la conexión se cerró antes de que el otro lado confirmara",
+  db_dismiss: "Descartar",
+});
+Object.assign(STR.pt, {
+  db_sending: "ENVIANDO · {name} · {pct}%",
+  db_waiting: "ENVIADO · {name} · ESPERANDO O OUTRO LADO CONFIRMAR",
+  db_delivered_pc: "ENTREGUE ✓ {name} — no seu computador · {time}",
+  db_delivered_dev: "ENTREGUE ✓ {name} — chegou ao outro aparelho · {time}",
+  db_failed: "NÃO ENTREGUE — {reason}",
+  db_reason_hash: "a cópia do outro lado não conferiu",
+  db_reason_closed: "a conexão fechou antes de o outro lado confirmar",
+  db_dismiss: "Dispensar",
+});
+
+const Delivery = (() => {
+  const D = { state: "hidden", name: "", lane: "", pct: 0, reason: "", time: "", lastPulseAt: 0 };
+  function reducedMotion() {
+    try { return !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches); }
+    catch { return false; }
+  }
+  /* the show: one pulse along the beam + one bright ring pulse.
+     Reduced motion: no classes, no pulse — the words still flip. */
+  function pulse() {
+    if (reducedMotion()) return false;
+    D.lastPulseAt = Date.now();
+    const wire = $("line-wire"), ring = $("drop-ring");
+    if (wire) {
+      wire.classList.remove("beam-pulse"); void wire.offsetWidth;
+      wire.classList.add("beam-pulse");
+      clearTimeout(pulse._w); pulse._w = setTimeout(() => wire.classList.remove("beam-pulse"), 760);
+    }
+    if (ring) {
+      ring.classList.remove("pulse-once"); void ring.offsetWidth;
+      ring.classList.add("pulse-once");
+      clearTimeout(pulse._r); pulse._r = setTimeout(() => ring.classList.remove("pulse-once"), 760);
+    }
+    return true;
+  }
+  function render() {
+    const bar = $("delivery-bar"), text = $("db-text"), close = $("db-close");
+    if (!bar || !text) return;
+    if (D.state === "hidden") { bar.classList.add("hidden"); return; }
+    bar.classList.remove("hidden");
+    bar.classList.remove("db-sending", "db-waiting", "db-delivered", "db-failed");
+    bar.classList.add("db-" + D.state);
+    if (D.state === "sending") text.textContent = fill("db_sending", { name: D.name, pct: D.pct });
+    else if (D.state === "waiting") text.textContent = fill("db_waiting", { name: D.name });
+    else if (D.state === "delivered") text.textContent = fill(D.lane === "pc" ? "db_delivered_pc" : "db_delivered_dev", { name: D.name, time: D.time });
+    else if (D.state === "failed") text.textContent = fill("db_failed", { reason: D.reason });
+    if (close) {
+      close.classList.toggle("hidden", !(D.state === "delivered" || D.state === "failed"));
+      close.setAttribute("aria-label", T("db_dismiss"));
+    }
+  }
+  return {
+    begin(name, lane) { D.state = "sending"; D.name = name || ""; D.lane = lane || ""; D.pct = 0; D.reason = ""; render(); },
+    progress(name, pct) {
+      if (D.state !== "sending" && D.state !== "waiting") return;
+      D.state = "sending"; if (name) D.name = name;
+      D.pct = Math.max(0, Math.min(100, pct | 0)); render();
+    },
+    waiting(name) {
+      if (D.state === "delivered" || D.state === "failed" || D.state === "hidden") return;
+      D.state = "waiting"; if (name) D.name = name; render();
+    },
+    delivered(name, lane) {
+      D.state = "delivered"; if (name) D.name = name; if (lane) D.lane = lane;
+      D.time = new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+      render(); pulse();
+    },
+    failed(name, reason) { D.state = "failed"; if (name) D.name = name; D.reason = reason || ""; render(); },
+    dismiss() { D.state = "hidden"; render(); },
+    render,
+    state() {
+      return { state: D.state, name: D.name, lane: D.lane, pct: D.pct, reason: D.reason, time: D.time, lastPulseAt: D.lastPulseAt, text: ($("db-text") || {}).textContent || "" };
+    },
+  };
+})();
+
+/* device-lane wiring: a SendSession's hooks, translated into bar
+   states. Used by createCode (real PeerJS) and by the suite
+   (mock transport) — one wiring, both lanes of proof. */
+function deliveryHooksFor(getSession, chosen) {
+  const byId = {};
+  for (const d of chosen || []) byId[d.id] = d;
+  const skipped = new Set();
+  let begun = false, failed = false, deliveredDone = false;
+  const disp = (d) => (d && (d.displayName || d.name)) || "";
+  function pendingItems() { return (chosen || []).filter(d => !skipped.has(d.id)); }
+  function maybeFinish() {
+    if (failed || deliveredDone) return;
+    const session = getSession();
+    if (!session || session.state !== "done") return;
+    const pending = pendingItems();
+    if (!pending.length) return;
+    if (pending.every(d => session.results[d.id] === true)) {
+      deliveredDone = true;
+      Delivery.delivered(disp(pending[pending.length - 1]), "device");
+    } else {
+      Delivery.waiting(disp(pending[pending.length - 1]));
+    }
+  }
+  return {
+    onState(st) {
+      if (st === "accepted" && !begun) { begun = true; Delivery.begin(disp((chosen || [])[0]), "device"); }
+      if (st === "done") maybeFinish();
+      if (st === "closed" && begun && !failed && !deliveredDone) {
+        failed = true;
+        const p = pendingItems();
+        Delivery.failed(disp(p[p.length - 1] || (chosen || [])[0]), T("db_reason_closed"));
+      }
+    },
+    onProgress(it, pct) {
+      if (!begun) { begun = true; Delivery.begin(disp(it), "device"); }
+      if (!failed && !deliveredDone) Delivery.progress(disp(it), pct);
+    },
+    onResult(id, ok) {
+      if (!ok) {
+        if (!failed && !deliveredDone) { failed = true; Delivery.failed(disp(byId[id]), T("db_reason_hash")); }
+        return;
+      }
+      maybeFinish();
+    },
+    onSkip(it) { skipped.add(it && it.id); maybeFinish(); },
+  };
+}
+
+/* the bar's own buttons: the receipt opens the log; × dismisses
+   the receipt only — History keeps its entry */
+$("db-main").addEventListener("click", () => openBar("history"));
+$("db-close").addEventListener("click", () => Delivery.dismiss());
+/* a language switch re-renders the pinned receipt in the new words */
+const _passaLangExtraV11 = passaLangExtra;
+passaLangExtra = function () { _passaLangExtraV11(); Delivery.render(); };
+/* extend the test hooks */
+Object.assign(window.__passa, {
+  delivery: {
+    state: Delivery.state, begin: Delivery.begin, progress: Delivery.progress,
+    waiting: Delivery.waiting, delivered: Delivery.delivered, failed: Delivery.failed,
+    dismiss: Delivery.dismiss, hooksFor: deliveryHooksFor, sendItem,
+    el: () => $("delivery-bar"),
+  },
+});

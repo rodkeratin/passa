@@ -146,6 +146,15 @@ html[data-theme="day"] #line-wire { background: linear-gradient(90deg, transpare
 #line-wire::before, #line-wire::after { content: ""; position: absolute; top: -3px; width: 8px; height: 8px;
   transform: rotate(45deg); background: var(--bg); border: 1.5px solid var(--holo); box-shadow: 0 0 9px var(--holo); }
 #line-wire::before { left: 2px; } #line-wire::after { right: 2px; }
+/* v1.2: a delivery flips one light pulse along the beam (JS adds the
+   class for ~700 ms; reduced motion never gets the class and the
+   media query below kills the animation regardless) */
+#line-wire.beam-pulse { background-size: 220% 100%; animation: beam-pulse .7s ease-out; }
+@keyframes beam-pulse {
+  0% { background-position: 120% 0; filter: brightness(1); }
+  35% { filter: brightness(2.3); }
+  100% { background-position: -20% 0; filter: brightness(1); }
+}
 
 /* ---------- hanging items (holo plates) ---------- */
 #line-rail { display: flex; gap: .65rem; overflow-x: auto; overflow-y: hidden;
@@ -189,6 +198,10 @@ html[data-theme="day"] #ring-svg { filter: drop-shadow(0 0 8px rgba(14,134,196,.
 .ring-segs { transform-box: fill-box; transform-origin: center; }
 #drop-ring.unfolding .ring-segs { animation: ring-unfold .9s ease-out; }
 #drop-ring.unfolding .ring-core-glow { animation: ring-flash .9s ease-out; }
+/* v1.2: a delivery gives the ring ONE bright pulse (not the unfold —
+   that stays reserved for code creation) */
+#drop-ring.pulse-once .ring-core-glow { animation: ring-pulse .7s ease-out; }
+@keyframes ring-pulse { 0% { transform: scale(.85); opacity: .5; } 40% { transform: scale(1.3); opacity: 1; } 100% { transform: scale(1); opacity: .95; } }
 @keyframes ring-spin { to { transform: rotate(360deg); } }
 @keyframes ring-spin-rev { to { transform: rotate(-360deg); } }
 @keyframes ring-breathe { 0%, 100% { transform: scale(1); opacity: .95; } 50% { transform: scale(1.04); opacity: 1; } }
@@ -208,6 +221,41 @@ body.bar-open .ring-core-label span { display: none; }
 @media (max-width: 359px) { .hud { display: none; } }
 body.bar-open .hud { display: none; } /* shrunk stage: HUD callouts would crowd the small ring */
 @media (max-width: 430px) { #diff-line { font-size: .54rem; letter-spacing: .12em; } }
+
+/* ---------- v1.2 DELIVERY BAR — the stage's receipt ----------
+   One slim band in flow between the Line and the pills. States:
+   sending (a light sweep runs along it), waiting (the other side
+   has the bytes but has not confirmed), delivered (bright settled
+   glow — the receipt, pinned), failed (magenta — never a fake
+   green, pinned). Tapping it opens History; × dismisses the
+   receipt (the log entry stays). */
+#delivery-bar { position: relative; display: flex; align-items: stretch; gap: 0; margin-top: .5rem;
+  overflow: hidden; border: 1px solid var(--panel-brd);
+  background: linear-gradient(100deg, var(--panel-2), var(--panel) 60%, var(--panel-2));
+  box-shadow: inset 0 0 12px rgba(89,216,255,.06);
+  clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px); }
+#db-main { flex: 1 1 auto; display: flex; align-items: center; gap: .55rem; min-width: 0;
+  background: transparent; border: 0; color: var(--ink); text-align: left;
+  padding: .42rem .65rem; min-height: 38px; font-weight: 700; font-size: .82rem; letter-spacing: .05em; }
+#db-dot { flex: 0 0 auto; width: 8px; height: 8px; transform: rotate(45deg);
+  background: var(--holo); box-shadow: 0 0 8px var(--holo); }
+#db-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#db-close { flex: 0 0 auto; width: 42px; background: transparent; border: 0;
+  border-left: 1px solid var(--panel-brd); color: var(--ink-2); font-size: 1.1rem; line-height: 1; }
+#delivery-bar.db-sending::before { content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(100deg, transparent 20%, rgba(174,244,255,.22) 50%, transparent 80%);
+  background-size: 220% 100%; animation: db-sweep 1.15s linear infinite; }
+@keyframes db-sweep { from { background-position: 130% 0; } to { background-position: -90% 0; } }
+#delivery-bar.db-waiting #db-dot { animation: db-blink 1.2s ease-in-out infinite; }
+@keyframes db-blink { 0%, 100% { opacity: 1; } 50% { opacity: .25; } }
+#delivery-bar.db-delivered { border-color: var(--holo-2);
+  background: linear-gradient(100deg, rgba(174,244,255,.24), rgba(89,216,255,.10) 60%, rgba(174,244,255,.24)); }
+#delivery-bar.db-delivered #db-text { color: var(--core); text-shadow: 0 0 10px rgba(89,216,255,.65); }
+#delivery-bar.db-delivered #db-dot { background: var(--core); box-shadow: 0 0 10px var(--holo-2); }
+html[data-theme="day"] #delivery-bar.db-delivered #db-text { text-shadow: none; }
+#delivery-bar.db-failed { border-color: var(--mag); }
+#delivery-bar.db-failed #db-text { color: var(--mag); }
+#delivery-bar.db-failed #db-dot { background: var(--mag); box-shadow: 0 0 8px var(--mag); }
 
 /* ---------- stage status / pills / actions ---------- */
 .stage-status { min-height: 1.25rem; font-size: .9rem; color: var(--holo-2); font-weight: 600; margin: .35rem 0 .1rem; text-align: center; }
@@ -290,9 +338,12 @@ html[data-theme="day"] .send-code { text-shadow: none; }
 .prog { height: 10px; background: var(--panel); overflow: hidden; margin: .35rem 0; }
 .prog > i { display: block; height: 100%; background: var(--holo); width: 0%; transition: width .15s; }
 
-/* ---------- reduced motion: no rotation, no unfold ---------- */
+/* ---------- reduced motion: no rotation, no unfold, no delivery pulse ---------- */
 @media (prefers-reduced-motion: reduce) {
   .ring-layer-a, .ring-layer-b, .ring-core-glow { animation: none !important; }
   #drop-ring.unfolding .ring-segs, #drop-ring.unfolding .ring-core-glow { animation: none !important; }
+  #drop-ring.pulse-once .ring-core-glow { animation: none !important; }
+  #line-wire.beam-pulse { animation: none !important; }
+  #delivery-bar.db-sending::before, #delivery-bar.db-waiting #db-dot { animation: none !important; }
   #stage { transition: none; }
 }
