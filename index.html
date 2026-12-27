@@ -7,10 +7,10 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="PASSA!">
 <title>PASSA! — share files by voice.</title>
-<link rel="manifest" href="manifest.json?v=passa15">
-<link rel="apple-touch-icon" href="apple-touch-icon.png?v=passa15">
-<link rel="icon" type="image/png" href="icon-192.png?v=passa15">
-<link rel="stylesheet" href="styles.css?v=passa15">
+<link rel="manifest" href="manifest.json?v=passa16">
+<link rel="apple-touch-icon" href="apple-touch-icon.png?v=passa16">
+<link rel="icon" type="image/png" href="icon-192.png?v=passa16">
+<link rel="stylesheet" href="styles.css?v=passa16">
 </head>
 <body>
 <div id="app">
@@ -37,6 +37,10 @@
           <span class="brand-name">PASSA!</span>
         </div>
       </div>
+      <!-- v1.6 GLANCE: one light, three meanings — a breathing dot
+           in the slim header; its state derives from the ONE status
+           object (calm / working / needs-you). At most 2 words. -->
+      <div id="glance" data-light="calm" aria-hidden="true"><span id="glance-dot"></span><span id="glance-word"></span></div>
       <div class="top-actions">
         <div class="lang-switch" role="group" aria-label="Language">
           <button type="button" data-lang="en">EN</button>
@@ -65,6 +69,13 @@
       </div>
       <p id="db-sub" class="hidden"></p>
     </div>
+
+    <!-- v1.6 PEEK — a glance card at the top-center of the stage:
+         fires on TRANSITIONS only (send-start, arrival, delivered,
+         failed), ~2.5 s, a new peek replaces a showing one, tap
+         dismisses it and opens History. The Delivery Bar below
+         stays the record; the peek never touches its logic. -->
+    <button type="button" id="peek" class="hidden"><span id="peek-ic" aria-hidden="true"></span><span id="peek-word"></span><span id="peek-name"></span></button>
 
     <!-- THE DROP RING — the stage's hero, and (v1.4) THE SEND BUTTON -->
     <div id="drop-ring" role="button" tabindex="0" aria-label="Send">
@@ -194,6 +205,11 @@
           <span class="pro-lock">🔒</span>
           <span data-t="pro_row"></span>
         </div>
+        <hr class="sep">
+        <p class="hint" data-t="how_status_note"></p>
+        <div class="row-btns">
+          <button type="button" class="btn ghost" id="status-json-btn" data-t="how_status_btn"></button>
+        </div>
       </div>
   </div>
 
@@ -249,7 +265,7 @@
 
 <script src="peerjs.min.js"></script>
 <script src="qrcode.min.js"></script>
-<script src="app.js?v=passa15"></script>
+<script src="app.js?v=passa16"></script>
 <input type="file" id="pick-send-fresh" multiple hidden>
 </body>
 </html>

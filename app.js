@@ -2207,3 +2207,242 @@ Object.assign(window.__passa, {
 });
 /* the bar starts visible; the idle clock starts now */
 try { pokeBar(); } catch { /* the bar stands visible */ }
+
+/* ============================================================
+   v1.6 — GLANCE (Rodrigo's Enhancement Wave, 2026-12-27)
+   Three adds, all reading ONE source of truth:
+   1. THE STATUS OBJECT — { lineCount, newest, lastDelivery,
+      light, updatedAt }, refreshed on every Line change and
+      every delivery-state change, persisted to localStorage,
+      exposed as window.__passa.status(), POSTed to the agent's
+      /passa/status route whenever the computer lane is
+      connected (a failed route is swallowed silently and NOT
+      retried until the next change), and downloadable as
+      status.json from the HOW sheet — the Übersicht pattern:
+      publish the data, let surfaces come to you.
+   2. PEEKS — a glance card at the top-center of the stage,
+      firing on TRANSITIONS only: send-start, incoming arrival,
+      delivered, failed. ~2.5 s, a new peek replaces a showing
+      one, tap dismisses it and opens History. The Delivery Bar
+      stays the record — this block never touches its logic; it
+      wraps its public methods to hear the transitions, and
+      re-points the test hooks at the wrapped methods so every
+      road in is heard exactly once.
+   3. ONE LIGHT, THREE MEANINGS — the header dot breathes
+      (calm), pulses softly (working), or holds steady AMBER
+      (needs-you: a consent request waits on this side, or a
+      delivery stands FAILED). The dot reads the status
+      object's light field — the object is the truth, the dot
+      is its face.
+   Pattern credit: peeks + light-as-state follow the
+   glanceable-surface pattern (Glance for Mac is MIT; the
+   light language is re-implemented here in PASSA!'s own code
+   and words — no rival code, art, or style names).
+   ============================================================ */
+Object.assign(STR.en, {
+  peek_sending: "Sending", peek_arrived: "On your Line", peek_delivered: "Delivered", peek_failed: "Not delivered",
+  light_calm: "Ready", light_working: "Working", light_needs: "Needs you",
+  how_status_btn: "Download status.json",
+  how_status_note: "PASSA! keeps one small status — what's on the Line, the newest thing, the last delivery. The computer lane hears it, and any surface can read it.",
+});
+Object.assign(STR.es, {
+  peek_sending: "Enviando", peek_arrived: "En tu Línea", peek_delivered: "Entregado", peek_failed: "No entregado",
+  light_calm: "Listo", light_working: "Trabajando", light_needs: "Te necesita",
+  how_status_btn: "Descargar status.json",
+  how_status_note: "PASSA! guarda un estado pequeño — qué hay en la Línea, lo más nuevo, la última entrega. La ruta de la computadora lo escucha, y cualquier superficie puede leerlo.",
+});
+Object.assign(STR.pt, {
+  peek_sending: "Enviando", peek_arrived: "Na sua Linha", peek_delivered: "Entregue", peek_failed: "Não entregue",
+  light_calm: "Pronto", light_working: "Trabalhando", light_needs: "Atenção",
+  how_status_btn: "Baixar status.json",
+  how_status_note: "O PASSA! guarda um estado pequeno — o que está na Linha, o mais novo, a última entrega. A rota do computador ouve, e qualquer superfície pode ler.",
+});
+
+/* ---------------- 1. the status object ---------------- */
+const STATUS_KEY = "passa_status";
+let statusObj = null;        /* THE one status object */
+let lastDeliveryRec = null;  /* last non-hidden delivery transition {state, name, at} */
+let consentSession = null;   /* a ReceiveSession offered on this side, not yet accepted */
+let lastPublishedKey = "";   /* dedupe: lane base + body of the last POST attempt */
+
+function consentWaiting() {
+  const cands = [consentSession, (typeof sendUI !== "undefined" && sendUI) ? sendUI.recv : null];
+  for (const r of cands) {
+    try { if (r && r.state === "offered" && r.link && linkAlive(r.link)) return true; } catch { /* stands */ }
+  }
+  return false;
+}
+function computeLight() {
+  if (consentWaiting()) return "needs-you";
+  let ds = "hidden";
+  try { ds = Delivery.state().state; } catch { /* pre-wire */ }
+  if (ds === "failed") return "needs-you";
+  if (ds === "sending" || ds === "waiting") return "working";
+  return "calm";
+}
+function renderDot() {
+  const wrap = $("glance"), word = $("glance-word");
+  if (!wrap || !statusObj) return;
+  wrap.dataset.light = statusObj.light;
+  if (word) word.textContent = T("light_" + (statusObj.light === "needs-you" ? "needs" : statusObj.light));
+}
+function publishStatus() {
+  let l = null;
+  try { l = lane(); } catch { /* no lane readable */ }
+  if (!l || !statusObj) return;
+  const body = JSON.stringify(statusObj);
+  const key = l.base + "|" + body;
+  if (key === lastPublishedKey) return;
+  lastPublishedKey = key; /* attempted: a failure is NOT retried until the next change */
+  try {
+    passaFetchJson("/passa/status", { method: "POST", headers: { "Content-Type": "application/json" }, body }).catch(() => {});
+  } catch { /* publishing is a courtesy — silence is the contract */ }
+}
+function refreshStatus() {
+  const top = S.items[0] || null;
+  statusObj = {
+    lineCount: S.items.length,
+    newest: top ? { name: top.name, kind: top.kind, at: top.at } : null,
+    lastDelivery: lastDeliveryRec,
+    light: computeLight(),
+    updatedAt: Date.now(),
+  };
+  try { localStorage.setItem(STATUS_KEY, JSON.stringify(statusObj)); } catch { /* stands */ }
+  try { renderDot(); } catch { /* the dot is a courtesy */ }
+  publishStatus();
+  return statusObj;
+}
+/* every Line change flows through renderLine (hang / remove /
+   clear / hang-anyway / discard / boot reload) — one more wrap
+   layer, the house pattern, keeps the object current */
+const _renderLineV16 = renderLine;
+renderLine = function () { _renderLineV16(); try { refreshStatus(); } catch { /* stands */ } };
+
+/* ---------------- 2. peeks ---------------- */
+const PEEK_MS = 2500;
+const PEEK_ICON = { sending: "↑", arrived: "↓", delivered: "✓", failed: "!" };
+let peekKindNow = null, peekTimer = null, peekHideTimer = null;
+function showPeek(kind, name) {
+  const el = $("peek");
+  if (!el) return;
+  peekKindNow = kind;
+  $("peek-ic").textContent = PEEK_ICON[kind] || "•";
+  $("peek-word").textContent = T("peek_" + kind);
+  $("peek-name").textContent = name || "";
+  el.classList.toggle("peek-failed", kind === "failed");
+  clearTimeout(peekHideTimer);
+  el.classList.remove("hidden");
+  void el.offsetWidth; /* restart the entrance */
+  el.classList.add("peek-show");
+  clearTimeout(peekTimer);
+  peekTimer = setTimeout(hidePeek, PEEK_MS);
+}
+function hidePeek() {
+  const el = $("peek");
+  peekKindNow = null;
+  clearTimeout(peekTimer);
+  if (!el) return;
+  el.classList.remove("peek-show");
+  clearTimeout(peekHideTimer);
+  peekHideTimer = setTimeout(() => { if (!peekKindNow) el.classList.add("hidden"); }, 240);
+}
+$("peek").addEventListener("click", () => { hidePeek(); openBar("history"); });
+
+/* delivery transitions, heard by wrapping Delivery's public
+   methods (its internals — the bar, its render, its pulse —
+   are NOT touched). Progress is not a state change and the
+   object carries no pct, so it is deliberately not a trigger:
+   begin() already set the light and the lastDelivery record. */
+function noteDelivery(state, name) {
+  lastDeliveryRec = { state, name: name || "", at: Date.now() };
+  refreshStatus();
+}
+const _deliveryV16 = {};
+for (const m of ["begin", "beginBatch", "waiting", "delivered", "batchDelivered", "failed", "dismiss"]) _deliveryV16[m] = Delivery[m];
+Delivery.begin = function (name, laneArg) { _deliveryV16.begin(name, laneArg); noteDelivery("sending", name); showPeek("sending", name); };
+Delivery.beginBatch = function (n, name, laneArg) { _deliveryV16.beginBatch(n, name, laneArg); noteDelivery("sending", name); showPeek("sending", name); };
+Delivery.waiting = function (name) { _deliveryV16.waiting(name); noteDelivery("waiting", name || Delivery.state().name); };
+Delivery.delivered = function (name, laneArg, verified) { _deliveryV16.delivered(name, laneArg, verified); const nm = name || Delivery.state().name; noteDelivery("delivered", nm); showPeek("delivered", nm); };
+Delivery.batchDelivered = function (n, laneArg) { _deliveryV16.batchDelivered(n, laneArg); const nm = Delivery.state().name; noteDelivery("delivered", nm); showPeek("delivered", nm); };
+Delivery.failed = function (name, reason) { _deliveryV16.failed(name, reason); noteDelivery("failed", name); showPeek("failed", name); };
+Delivery.dismiss = function () { _deliveryV16.dismiss(); refreshStatus(); };
+Object.assign(window.__passa.delivery, {
+  begin: Delivery.begin, beginBatch: Delivery.beginBatch, waiting: Delivery.waiting,
+  delivered: Delivery.delivered, batchDelivered: Delivery.batchDelivered,
+  failed: Delivery.failed, dismiss: Delivery.dismiss,
+});
+
+/* consent + arrival, heard at the ReceiveSession seam: a
+   manifest landing unaccepted = a consent waiting on THIS
+   side (the dot goes amber); a verified item landing = an
+   incoming arrival (a peek). accept() clears the consent. */
+const _rsOnDataV16 = ReceiveSession.prototype._onData;
+ReceiveSession.prototype._onData = async function (d) {
+  const endMeta = (d && typeof d === "object" && !(d instanceof ArrayBuffer) && d.t === "end" && this.cur && this.cur.meta && this.cur.meta.id === d.id) ? this.cur.meta : null;
+  const wasReceived = endMeta ? !!this.received[endMeta.id] : false;
+  const r = await _rsOnDataV16.call(this, d);
+  try {
+    if (this.state === "offered") consentSession = this;
+    if (endMeta && !wasReceived && this.received[endMeta.id]) showPeek("arrived", endMeta.name);
+    refreshStatus();
+  } catch { /* the glance layer is a courtesy */ }
+  return r;
+};
+const _rsAcceptV16 = ReceiveSession.prototype.accept;
+ReceiveSession.prototype.accept = function () {
+  const r = _rsAcceptV16.call(this);
+  try { if (consentSession === this) consentSession = null; refreshStatus(); } catch { /* stands */ }
+  return r;
+};
+/* an outbox fetch is an incoming arrival too */
+const _fetchOutboxV16 = passaFetchOutbox;
+passaFetchOutbox = async function (f) {
+  const r = await _fetchOutboxV16(f);
+  try { if (r && r.ok && r.hung === "hung") showPeek("arrived", (f && f.name) || ""); } catch { /* stands */ }
+  return r;
+};
+window.__passa.passa.fetchOutbox = passaFetchOutbox;
+
+/* ---------------- status.json (the Übersicht affordance) ---------------- */
+function downloadStatus() {
+  refreshStatus();
+  const blob = new Blob([JSON.stringify(statusObj, null, 2)], { type: "application/json" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "status.json";
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}
+const _statusBtn = $("status-json-btn");
+if (_statusBtn) _statusBtn.addEventListener("click", downloadStatus);
+
+/* a language switch re-words the dot and a showing peek */
+const _passaLangExtraV16 = passaLangExtra;
+passaLangExtra = function () {
+  _passaLangExtraV16();
+  try { renderDot(); if (peekKindNow) $("peek-word").textContent = T("peek_" + peekKindNow); } catch { /* stands */ }
+};
+
+/* extend the test hooks */
+Object.assign(window.__passa, {
+  status: () => (statusObj ? JSON.parse(JSON.stringify(statusObj)) : null),
+  glance: {
+    refresh: refreshStatus,
+    peek: {
+      show: showPeek, hide: hidePeek,
+      state: () => ({ kind: peekKindNow, visible: !!($("peek") && !$("peek").classList.contains("hidden") && $("peek").classList.contains("peek-show")),
+        word: ($("peek-word") || {}).textContent || "", name: ($("peek-name") || {}).textContent || "" }),
+    },
+    dot: {
+      light: () => (statusObj ? statusObj.light : null),
+      el: () => $("glance"),
+      word: () => ($("glance-word") || {}).textContent || "",
+    },
+    downloadStatus,
+    publishedKey: () => lastPublishedKey,
+  },
+});
+/* first paint: the boot continuation refreshes again after
+   reloadState (renderLine is wrapped) — this only guarantees
+   status() answers from the first frame */
+try { refreshStatus(); } catch { /* boot refreshes again */ }
